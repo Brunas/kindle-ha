@@ -1,5 +1,8 @@
 # kindle-ha — native, snappy Home Assistant apps for old Kindles
 
+<p align="center"><img src="docs/images/paperwhite.jpg" alt="Kindle Paperwhite 2 on a shelf, showing the Home Assistant panel: room temperatures, outdoor weather, light scenes, fireplace, front door, coffee, skylights, away mode" width="720"></p>
+<p align="center"><sub>The living-room panel on a Paperwhite 2 (French texts here; English is built in too).</sub></p>
+
 An old **Kindle Paperwhite 2** (2013, ~40 $ used, jailbroken with [WinterBreak](https://kindlemodding.org/jailbreaking/WinterBreak2/)) becomes a wall-mounted touch panel for
 [Home Assistant](https://www.home-assistant.io/), and an older **Kindle Touch** becomes a music remote and an
 intercom. These are not screenshots refreshed every minute, and not web pages in the Kindle's browser: they are
@@ -26,6 +29,17 @@ render server, no browser and no polling.
 | [`apps/music`](apps/music) | Kindle Touch | music remote: Music Assistant albums on the Kindle (squeezelite) or on speakers, plus offline albums |
 | [`apps/intercom`](apps/intercom) | Kindle Touch | hold to talk, the message plays on a speaker of the house |
 | [`apps/launcher`](apps/launcher) | Kindle Touch | home screen, one tile per app |
+
+## Screens
+
+Rendered on a computer with `tools/preview.sh` (fake data, real code). On the Kindle Touch: the home screen, the
+intercom (pick a speaker, hold to talk, the message plays on it) and the music remote.
+
+<p>
+<img src="docs/images/launcher.png" alt="Launcher: Music, Intercom, Home tiles" width="49%">
+<img src="docs/images/music.png" alt="Music remote: album, output choice, playback and volume" width="40%">
+</p>
+<img src="docs/images/intercom.png" alt="Intercom: idle, listening, sending, played on the speaker" width="100%">
 
 ## The wall panel (`apps/home`)
 
