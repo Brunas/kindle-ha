@@ -1,0 +1,110 @@
+//! Every on-screen text of the intercom, per language.
+//! Placeholders: `{speaker}`, `{s}` (seconds), `{max}`, `{build}`.
+
+use kindle_ui::i18n::Lang;
+
+pub struct Texts {
+    pub title: &'static str,
+    pub subtitle: &'static str,
+    pub idle: &'static str,
+    pub listening: &'static str,
+    /// `{s}` elapsed, `{max}` limit.
+    pub listening_detail: &'static str,
+    pub sending: &'static str,
+    pub sending_detail: &'static str,
+    pub played: &'static str,
+    /// `{s}` = message length.
+    pub played_detail: &'static str,
+    pub empty: &'static str,
+    pub cancelled: &'static str,
+    pub not_sent: &'static str,
+    pub which_speaker: &'static str,
+    pub volume: &'static str,
+    pub out_of_ten: &'static str,
+    pub replay: &'static str,
+    /// `{s}` = length, `{speaker}`.
+    pub replay_detail: &'static str,
+    pub release_to_send: &'static str,
+    pub slide_to_cancel: &'static str,
+    pub sending_button: &'static str,
+    pub on_speaker: &'static str,
+    pub hold_to_talk: &'static str,
+    pub hold_detail: &'static str,
+    pub footer: &'static str,
+    pub ha_disconnected: &'static str,
+    pub err_ha: &'static str,
+    pub err_network: &'static str,
+    pub err_write: &'static str,
+    pub err_not_fetched: &'static str,
+}
+
+const EN: Texts = Texts {
+    title: "Intercom",
+    subtitle: "Your voice on a speaker in the house",
+    idle: "Pick a speaker, then hold the button",
+    listening: "Listening…",
+    listening_detail: "0:{s} of 0:{max} · release to send",
+    sending: "Sending to {speaker}…",
+    sending_detail: "a few seconds",
+    played: "Played on {speaker}",
+    played_detail: "{s} s message · the music comes back by itself",
+    empty: "Nothing heard: speak closer, and longer",
+    cancelled: "Message cancelled",
+    not_sent: "Not sent",
+    which_speaker: "Which speaker?",
+    volume: "Message volume",
+    out_of_ten: "out of 10",
+    replay: "Replay the last message",
+    replay_detail: "{s} s, on {speaker}",
+    release_to_send: "Release to send",
+    slide_to_cancel: "slide off the button to cancel",
+    sending_button: "Sending…",
+    on_speaker: "on {speaker}",
+    hold_to_talk: "Hold to talk",
+    hold_detail: "or the power button · on {speaker}",
+    footer: "build {build} · {max} s max · Home: menu",
+    ha_disconnected: "HA disconnected",
+    err_ha: "Home Assistant does not answer",
+    err_network: "no network address",
+    err_write: "cannot write the message",
+    err_not_fetched: "the speaker did not fetch the message",
+};
+
+const FR: Texts = Texts {
+    title: "Interphone",
+    subtitle: "Ta voix sur une enceinte de la maison",
+    idle: "Choisis l'enceinte, puis maintiens le bouton",
+    listening: "Je t'écoute…",
+    listening_detail: "0:{s} sur 0:{max} · relâche pour envoyer",
+    sending: "Envoi sur {speaker}…",
+    sending_detail: "quelques secondes",
+    played: "Joué sur {speaker}",
+    played_detail: "message de {s} s · la musique reprend toute seule",
+    empty: "Rien entendu : parle plus près, plus longtemps",
+    cancelled: "Message annulé",
+    not_sent: "Pas envoyé",
+    which_speaker: "Sur quelle enceinte ?",
+    volume: "Volume du message",
+    out_of_ten: "sur 10",
+    replay: "Rejouer le dernier message",
+    replay_detail: "{s} s, sur {speaker}",
+    release_to_send: "Relâche pour envoyer",
+    slide_to_cancel: "glisse hors du bouton pour annuler",
+    sending_button: "Envoi…",
+    on_speaker: "sur {speaker}",
+    hold_to_talk: "Maintiens pour parler",
+    hold_detail: "ou le bouton marche/arrêt · sur {speaker}",
+    footer: "build {build} · {max} s au plus · Accueil : menu",
+    ha_disconnected: "HA déconnecté",
+    err_ha: "Home Assistant ne répond pas",
+    err_network: "pas d'adresse réseau",
+    err_write: "écriture du message impossible",
+    err_not_fetched: "l'enceinte n'est pas venue chercher le message",
+};
+
+pub fn texts(lang: Lang) -> &'static Texts {
+    match lang {
+        Lang::En => &EN,
+        Lang::Fr => &FR,
+    }
+}

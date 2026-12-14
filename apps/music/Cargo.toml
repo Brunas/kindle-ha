@@ -1,0 +1,11 @@
+[package]
+name = "music"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Music remote for a Kindle: albums played on the Kindle itself (squeezelite) or on a speaker, through Music Assistant"
+license.workspace = true
+
+[dependencies]
+kindle-ui = { path = "../../ui" }
+serde_json = "1"

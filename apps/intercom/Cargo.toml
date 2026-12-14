@@ -1,0 +1,11 @@
+[package]
+name = "intercom"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Intercom for a Kindle Touch: hold to talk, the message plays on a speaker through Home Assistant"
+license.workspace = true
+
+[dependencies]
+kindle-ui = { path = "../../ui" }
+serde_json = "1"

@@ -1,0 +1,10 @@
+[package]
+name = "messages"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Audio messages between two Kindles (prototype, mockup only): hold to talk, tap to listen"
+license.workspace = true
+
+[dependencies]
+kindle-ui = { path = "../../ui" }

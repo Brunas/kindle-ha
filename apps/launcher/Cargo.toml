@@ -1,0 +1,10 @@
+[package]
+name = "launcher"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Kindle Touch home screen: one tile per app; kindle/touch/launcher.sh starts the one you tap"
+license.workspace = true
+
+[dependencies]
+kindle-ui = { path = "../../ui" }

@@ -1,0 +1,20 @@
+# Build output
+target/
+bin/
+# Previews and mockups (tools/preview.sh, MOCKUP=…)
+preview-*.png
+.preview/
+.apercu/
+maquette-*.png
+mockup-*.png
+# Device settings and secrets: never committed (examples are *.example.*)
+token
+*_token
+ha_host
+home.json
+*.gray
+# Private working notes (kept locally, not published)
+HANDOVER.md
+JOURNAL.md
+TODO.md
+.DS_Store

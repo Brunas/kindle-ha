@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["ui", "apps/launcher", "apps/music", "apps/intercom", "apps/home", "apps/messages"]
+
+[workspace.package]
+# The Kindle builds use the Rust of Alpine 3.20 (build.sh): keep the code compatible with it.
+rust-version = "1.78"
+edition = "2021"
+license = "MIT"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"

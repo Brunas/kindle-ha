@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Lint
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --workspace
+      - name: Shell syntax
+        run: for f in build.sh tools/*.sh tools/static/*.sh kindle/*/*.sh kindle/*/documents/*.sh apps/*/device/*.sh; do sh -n "$f"; done
+
+  msrv:
+    # The Kindle builds use the Rust of Alpine 3.20 (see build.sh)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.78 --profile minimal
+      - run: cargo +1.78 check --workspace

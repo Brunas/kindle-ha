@@ -1,0 +1,48 @@
+{
+  "title": "Home",
+  "utc_offset_sensor": "sensor.utc_offset",
+  "weather": "weather.forecast_home",
+  "rooms": [
+    {
+      "name": "Living room",
+      "climate": "climate.living_room",
+      "temperature_sensors": ["sensor.living_room_temperature"],
+      "co2": "sensor.living_room_co2"
+    },
+    { "name": "Bedroom", "climate": "climate.bedroom" },
+    { "name": "Office", "climate": "climate.office" },
+    {
+      "name": "Bathroom",
+      "climate": "climate.bathroom",
+      "return_timer": { "timer": "timer.bathroom_back_to_normal", "temperature": 18 }
+    },
+    { "name": "Basement", "climate": "climate.basement", "humidity": "sensor.basement_humidity" }
+  ],
+  "outside": {
+    "feels_like": "sensor.feels_like",
+    "night_min": "sensor.tonight_minimum"
+  },
+  "scenes": {
+    "lamps": ["light.lamp_left", "light.lamp_right"],
+    "spots": ["light.spot_left", "light.spot_right"],
+    "bright": "scene.living_room_bright",
+    "dim": "scene.living_room_dim",
+    "off": "scene.living_room_off"
+  },
+  "coffee": { "switch": "switch.coffee_machine" },
+  "away": {
+    "switch": "input_boolean.away_mode",
+    "summary": "16 °C everywhere · door locked",
+    "details": [
+      ["Heating", "16 °C in every room"],
+      ["Door", "locked; coffee machine off"],
+      ["Evening", "living room lamps at sunset, off around 10:30 pm"],
+      ["Back home", "tap \"We're back\" here"]
+    ]
+  },
+  "patio_door": {
+    "sensor": "binary_sensor.patio_door",
+    "alert": "input_boolean.patio_door_alert",
+    "alert_rooms": [["the living room", "Living room"]]
+  }
+}

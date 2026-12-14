@@ -1,0 +1,12 @@
+[package]
+name = "kindle-ui"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Toolkit for native Home Assistant apps on jailbroken Kindles: canvas, widgets, touch, FBInk display, HA WebSocket"
+license.workspace = true
+
+[dependencies]
+fontdue = "=0.9.2"
+serde_json = "1"
+libc = "0.2"
