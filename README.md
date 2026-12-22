@@ -73,6 +73,11 @@ Everything is described in `tiles.json`: start from [`tiles.example.json`](apps/
 - **front light** that goes off after a while and stays off during night hours;
 - an **X button** (two taps) that brings the Kindle UI back.
 
+<p>
+<img src="docs/images/tiles.png" alt="Tile panel, car page: picture, battery, climate switch, charging, doors with a trunk warning, charger switch, lowest tyre pressure" width="49%">
+<img src="docs/images/tiles-forecast.png" alt="Tile panel, forecast page: hourly temperatures and precipitation, then the next seven days" width="49%">
+</p>
+
 **Languages**: `LANG_UI=fr` or `LANG_UI=lt` when installing. The other apps have no Lithuanian texts and show English.
 
 **Kindle battery in Home Assistant** (optional, needs an MQTT broker and the MQTT integration): put a file named `mqtt`

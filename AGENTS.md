@@ -118,8 +118,8 @@ docker run --rm -v "$PWD":/src -w /src rust:1-alpine sh -c 'apk add -q musl-dev 
   (restart `x` first on the Touch if you stopped it).
 - **`preventScreenSaver 1`** is needed while an app runs, and disables the power button's sleep: handle the button.
 - **Restarting the UI fires `outOfScreenSaver`**, which would relaunch the app: hence the pause flag files. The flag
-  must not outlive the pause: `app.sh` clears it on every start, or the next sleep/wake never brings the app back
-  (it did, 2026-12-22). The start script runs inside the Kindle UI that `app.sh` stops, so it starts both detached (`setsid`).
+  must not outlive the pause: `app.sh` clears it on every start, or the next sleep/wake never brings the app back.
+  The start script runs inside the Kindle UI that `app.sh` stops, so it starts both detached (`setsid`).
   Bring the UI back as `app.sh` does: `start lab126_gui` first, then `start framework` (only the framework = blank screen).
   `stop`/`start` live in `/sbin`, not on the SSH PATH: `app.sh` and `hadash-stop.sh` add it themselves, otherwise an app
   started over SSH leaves a blank screen when it exits. `outOfScreenSaver` arrives up to a minute after the framework

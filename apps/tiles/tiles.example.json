@@ -33,7 +33,7 @@
             { "entities": ["binary_sensor.car_window_left", "binary_sensor.car_window_right"], "text": "window open" }
           ]
         },
-        { "name": "Charger", "entity": "switch.car_charger", "detail": "{sensor.car_charging}[ until {sensor.car_full_at|time}]" },
+        { "name": "Charger", "entity": "switch.car_charger", "detail": "[until {sensor.car_full_at|time}]" },
         {
           "name": "Tyres", "unit": "bar", "decimals": 1,
           "lowest_of": ["sensor.car_tyre_fl", "sensor.car_tyre_fr", "sensor.car_tyre_rl", "sensor.car_tyre_rr"]
