@@ -13,7 +13,9 @@ ui/                    crate kindle-ui, shared by every app
   src/widgets.rs       the shared look: header, band, tiles, buttons, footer, line icons, Rect/inside
   src/display.rs       e-ink output through FBInk: changed area only, waveform choice, flashes, idle() pass, downscale
   src/input.rs         touchscreen (evdev, grabbed) and buttons (Home key, Kindle Touch power button)
-  src/ha.rs            Home Assistant WebSocket client: auth, subscribe_entities, call_service, ping, reconnect
+  src/ha.rs            Home Assistant WebSocket client: auth, subscribe_entities, weather/subscribe_forecast,
+                       call_service, ping, reconnect
+  src/mqtt.rs          minimal MQTT publisher (retained, last will, reconnect) for HA discovery; `mqtt` settings file
   src/i18n.rs          on-screen language (en, fr) and {placeholder} filling
   fonts/               IBM Plex Sans (OFL)
 apps/home/             wall panel, Paperwhite 2 landscape (also runs downscaled on a Kindle Touch)

@@ -6,6 +6,7 @@
 //! - `display`: sends the canvas to the e-ink panel through FBInk, with the right waveform
 //! - `input`: touchscreen and hardware buttons
 //! - `ha`: Home Assistant WebSocket client
+//! - `mqtt`: MQTT publisher (Home Assistant discovery)
 //! - `i18n`: on-screen language
 
 pub mod canvas;
@@ -13,5 +14,6 @@ pub mod display;
 pub mod ha;
 pub mod i18n;
 pub mod input;
+pub mod mqtt;
 pub mod screen;
 pub mod widgets;

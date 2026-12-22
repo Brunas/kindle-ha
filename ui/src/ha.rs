@@ -1,5 +1,5 @@
 //! Minimal Home Assistant WebSocket client (no TLS, local network): authentication, entity subscription
-//! (`subscribe_entities`), service calls. Reconnects by itself.
+//! (`subscribe_entities`), weather forecasts (`weather/subscribe_forecast`), service calls. Reconnects by itself.
 
 use serde_json::{json, Value};
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -31,6 +31,8 @@ pub enum Message {
     /// Entity, state (empty if only attributes changed), attributes (Null if unchanged),
     /// last state change (seconds since the epoch).
     State(String, String, Value, Option<f64>),
+    /// Weather entity, forecast type ("daily", "hourly"), forecast list (Null if the entity has none).
+    Forecast(String, String, Value),
 }
 
 /// Shared sender: the reader thread only reads, every write goes through here.
@@ -41,11 +43,13 @@ pub struct Ha {
 }
 
 impl Ha {
-    fn send(&self, mut msg: Value) -> io::Result<()> {
-        msg["id"] = json!(self.id.fetch_add(1, Ordering::SeqCst));
+    /// Sends a command; returns its id.
+    fn send(&self, mut msg: Value) -> io::Result<u64> {
+        let id = self.id.fetch_add(1, Ordering::SeqCst);
+        msg["id"] = json!(id);
         let mut guard = self.stream.lock().unwrap();
         match guard.as_mut() {
-            Some(f) => write_frame(f, msg.to_string().as_bytes()),
+            Some(f) => write_frame(f, msg.to_string().as_bytes()).map(|_| id),
             None => Err(io::Error::new(io::ErrorKind::NotConnected, "HA disconnected")),
         }
     }
@@ -123,7 +127,14 @@ fn read_message(r: &mut impl Read, f: &mut TcpStream) -> io::Result<Vec<u8>> {
     }
 }
 
-fn session(token: &str, entities: &[&str], tx: &Sender<Message>, ha: &Ha, last: &Arc<AtomicU64>) -> io::Result<()> {
+fn session(
+    token: &str,
+    entities: &[&str],
+    forecasts: &[(String, String)],
+    tx: &Sender<Message>,
+    ha: &Ha,
+    last: &Arc<AtomicU64>,
+) -> io::Result<()> {
     let (host, port) = address();
     let mut f = TcpStream::connect((host.as_str(), port))?;
     f.set_nodelay(true)?;
@@ -156,6 +167,12 @@ fn session(token: &str, entities: &[&str], tx: &Sender<Message>, ha: &Ha, last: 
     }
     *ha.stream.lock().unwrap() = Some(f.try_clone()?);
     ha.send(json!({"type": "subscribe_entities", "entity_ids": entities}))?;
+    // Subscription id -> (entity, forecast type)
+    let mut subscriptions = std::collections::HashMap::new();
+    for (entity, kind) in forecasts {
+        let id = ha.send(json!({"type": "weather/subscribe_forecast", "entity_id": entity, "forecast_type": kind}))?;
+        subscriptions.insert(id, (entity.clone(), kind.clone()));
+    }
     let _ = tx.send(Message::Connected(true));
     last.store(now(), Ordering::SeqCst);
 
@@ -166,10 +183,19 @@ fn session(token: &str, entities: &[&str], tx: &Sender<Message>, ha: &Ha, last: 
             Ok(v) => v,
             Err(_) => continue,
         };
+        if m["type"] == "result" && m["success"] == false {
+            eprintln!("ui: HA command {} failed: {}", m["id"], m["error"]["message"]);
+        }
         if m["type"] != "event" {
             continue;
         }
         let ev = &m["event"];
+        if let Some(forecast) = ev.get("forecast") {
+            if let Some((entity, kind)) = m["id"].as_u64().and_then(|id| subscriptions.get(&id)) {
+                let _ = tx.send(Message::Forecast(entity.clone(), kind.clone(), forecast.clone()));
+            }
+            continue;
+        }
         // "a" = full state added, "c" = changes ("+" = new values)
         if let Some(a) = ev["a"].as_object() {
             for (id, e) in a {
@@ -192,6 +218,18 @@ fn session(token: &str, entities: &[&str], tx: &Sender<Message>, ha: &Ha, last: 
 /// Connects to HA in a background thread, with automatic reconnection and a ping every 30 s.
 /// `app_dir` is where `ha_host` is read from.
 pub fn connect(app_dir: &str, token: String, entities: Vec<String>, tx: Sender<Message>) -> Ha {
+    connect_with_forecasts(app_dir, token, entities, vec![], tx)
+}
+
+/// `connect`, plus weather forecasts: (weather entity, "daily" | "hourly" | "twice_daily"), delivered as
+/// `Message::Forecast` at once and whenever HA updates them.
+pub fn connect_with_forecasts(
+    app_dir: &str,
+    token: String,
+    entities: Vec<String>,
+    forecasts: Vec<(String, String)>,
+    tx: Sender<Message>,
+) -> Ha {
     let _ = APP_DIR.set(app_dir.to_string());
     let ha = Ha { stream: Arc::new(Mutex::new(None)), id: Arc::new(AtomicU64::new(1)) };
     let last = Arc::new(AtomicU64::new(now()));
@@ -214,7 +252,7 @@ pub fn connect(app_dir: &str, token: String, entities: Vec<String>, tx: Sender<M
     std::thread::spawn(move || {
         let ids: Vec<&str> = entities.iter().map(String::as_str).collect();
         loop {
-            if let Err(e) = session(&token, &ids, &tx, &h, &last) {
+            if let Err(e) = session(&token, &ids, &forecasts, &tx, &h, &last) {
                 eprintln!("ui: HA: {}", e);
             }
             *h.stream.lock().unwrap() = None;

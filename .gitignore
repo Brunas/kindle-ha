@@ -11,6 +11,7 @@ mockup-*.png
 token
 *_token
 ha_host
+mqtt
 home.json
 *.gray
 # Private working notes (kept locally, not published)
