@@ -1,5 +1,5 @@
 //! Grid layout and drawing: header (clock, weather), the current page's sections and tiles, and the navigation
-//! bar when there are several pages. Fixed landscape canvas of the Paperwhite (1024 × 758), like `apps/home`.
+//! bar when there are several pages. Canvas of the Paperwhite: landscape 1024 × 758, or portrait 758 × 1024 (`set_portrait`).
 
 use crate::config::{Config, Icon, Kind, Page, Tile};
 use crate::image::Gray;
@@ -9,8 +9,34 @@ use kindle_ui::i18n::fill;
 use kindle_ui::widgets::{inside, Rect};
 use std::collections::HashMap;
 
-pub const W: i32 = 1024;
-pub const H: i32 = 758;
+thread_local! {
+    static PORTRAIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Chooses the canvas: portrait 758 × 1024, else landscape 1024 × 758. Set once at start, before any layout.
+pub fn set_portrait(on: bool) {
+    PORTRAIT.with(|p| p.set(on));
+}
+
+pub fn is_portrait() -> bool {
+    PORTRAIT.with(|p| p.get())
+}
+
+pub fn w() -> i32 {
+    if is_portrait() {
+        758
+    } else {
+        1024
+    }
+}
+
+pub fn h() -> i32 {
+    if is_portrait() {
+        1024
+    } else {
+        758
+    }
+}
 const MARGIN: i32 = 20;
 const GAP: i32 = 10;
 /// Top of the grid, below the header and its rule.
@@ -19,9 +45,18 @@ const TOP: i32 = 104;
 const LABEL: i32 = 30;
 const MAX_TILE_H: i32 = 300;
 /// Navigation bar (several pages): top and height; the grid ends a gap above it.
-const NAV_Y: i32 = H - 82;
+fn nav_y() -> i32 {
+    h() - 82
+}
 const NAV_H: i32 = 72;
-const NAV_W: i32 = 250;
+/// Width of the previous and next buttons; narrower on the portrait canvas, to leave room for the page title.
+fn nav_w() -> i32 {
+    if is_portrait() {
+        210
+    } else {
+        250
+    }
+}
 /// The X button at the right end of the header.
 const EXIT_SIZE: i32 = 76;
 const HEADER_H: i32 = 96;
@@ -41,9 +76,9 @@ pub struct Layout {
 /// Bottom of the grid.
 fn grid_bottom(pages: usize) -> i32 {
     if pages > 1 {
-        NAV_Y - GAP
+        nav_y() - GAP
     } else {
-        H - 16
+        h() - 16
     }
 }
 
@@ -73,7 +108,9 @@ impl Layout {
         }
         let bottom = grid_bottom(pages);
         let titles = sections.iter().filter(|(_, s)| !s.title.is_empty()).count() as i32;
-        let cols = page.columns.or(columns).unwrap_or_else(|| auto_columns(n, W - 2 * MARGIN, bottom - TOP - titles * LABEL)).clamp(1, 12);
+        let page_columns = if is_portrait() { page.portrait_columns } else { page.columns };
+        let cols =
+            page_columns.or(columns).unwrap_or_else(|| auto_columns(n, w() - 2 * MARGIN, bottom - TOP - titles * LABEL)).clamp(1, 12);
         let (mut cells, mut starts) = (vec![], vec![]);
         let (mut row, mut col, mut first) = (0usize, 0usize, true);
         for (si, sec) in sections {
@@ -99,7 +136,7 @@ impl Layout {
         let titled: Vec<bool> = (0..rows).map(|r| starts.iter().any(|s| s.1 == r)).collect();
         let n_titled = titled.iter().filter(|b| **b).count() as i32;
         let tile_h = ((bottom - TOP - n_titled * LABEL - (rows as i32 - 1) * GAP) / rows as i32).min(MAX_TILE_H);
-        let tile_w = (W - 2 * MARGIN - (cols as i32 - 1) * GAP) / cols as i32;
+        let tile_w = (w() - 2 * MARGIN - (cols as i32 - 1) * GAP) / cols as i32;
         let mut ys = vec![];
         let mut y = TOP;
         for t in &titled {
@@ -119,7 +156,11 @@ impl Layout {
 
     /// Layouts of every page. With `dir` (the app folder), the pictures of image tiles are loaded and fitted.
     pub fn all(cfg: &Config, dir: Option<&str>) -> Vec<Layout> {
-        let mut layouts: Vec<Layout> = cfg.pages.iter().map(|p| Layout::new(p, cfg.columns, cfg.pages.len())).collect();
+        let mut layouts: Vec<Layout> = cfg
+            .pages
+            .iter()
+            .map(|p| Layout::new(p, if is_portrait() { cfg.portrait_columns } else { cfg.columns }, cfg.pages.len()))
+            .collect();
         let Some(dir) = dir else { return layouts };
         for (page, layout) in cfg.pages.iter().zip(layouts.iter_mut()) {
             for (k, &(si, ti, r)) in layout.tiles.iter().enumerate() {
@@ -140,16 +181,16 @@ impl Layout {
 }
 
 pub fn prev_rect() -> Rect {
-    (MARGIN, NAV_Y, NAV_W, NAV_H)
+    (MARGIN, nav_y(), nav_w(), NAV_H)
 }
 
 pub fn next_rect() -> Rect {
-    (W - MARGIN - NAV_W, NAV_Y, NAV_W, NAV_H)
+    (w() - MARGIN - nav_w(), nav_y(), nav_w(), NAV_H)
 }
 
 /// Box of the X button.
 pub fn exit_rect() -> Rect {
-    (W - MARGIN - EXIT_SIZE, 10, EXIT_SIZE, EXIT_SIZE)
+    (w() - MARGIN - EXIT_SIZE, 10, EXIT_SIZE, EXIT_SIZE)
 }
 
 /// The X button under (x, y). The touch area is bigger than the drawn box: it reaches the corner of the screen.
@@ -191,7 +232,7 @@ pub fn screen(c: &mut Canvas, f: &mut Fonts, s: &State, layouts: &[Layout], buil
     header(c, f, s, build);
     let (Some(page), Some(layout)) = (s.cfg.pages.get(s.page), layouts.get(s.page)) else { return };
     if page.forecast.is_some() {
-        crate::forecast::draw(c, f, s, page, (MARGIN, TOP + 4, W - 2 * MARGIN, grid_bottom(s.cfg.pages.len()) - TOP - 4));
+        crate::forecast::draw(c, f, s, page, (MARGIN, TOP + 4, w() - 2 * MARGIN, grid_bottom(s.cfg.pages.len()) - TOP - 4));
         if s.cfg.pages.len() > 1 {
             nav(c, f, s);
         }
@@ -244,7 +285,7 @@ fn header(c: &mut Canvas, f: &mut Fonts, s: &State, build: u32) {
     } else {
         c.text_right(f, Weight::Regular, 16.0, edge, 88, &sky, GRAY_TEXT);
     }
-    c.rect(MARGIN, HEADER_H, W - 2 * MARGIN, 2, BLACK);
+    c.rect(MARGIN, HEADER_H, w() - 2 * MARGIN, 2, BLACK);
 }
 
 /// An X in a bordered box; black while pressed or waiting for the second tap.
@@ -325,13 +366,13 @@ fn nav(c: &mut Canvas, f: &mut Fonts, s: &State) {
             c.text_right(f, Weight::Regular, 19.0, x + w - 54, cy + 7, &label, ink);
         }
     }
-    let mid = W / 2;
-    let current = fit(f, Weight::SemiBold, 22.0, title(s.page), W - 2 * (MARGIN + NAV_W + 16));
-    c.text_center(f, Weight::SemiBold, 22.0, mid, NAV_Y + 32, &current, BLACK);
+    let mid = w() / 2;
+    let current = fit(f, Weight::SemiBold, 22.0, title(s.page), w() - 2 * (MARGIN + nav_w() + 16));
+    c.text_center(f, Weight::SemiBold, 22.0, mid, nav_y() + 32, &current, BLACK);
     let step = 20;
     let x0 = mid - (n as i32 - 1) * step / 2;
     for i in 0..n {
-        let (dx, dy) = ((x0 + i as i32 * step) as f32, (NAV_Y + 54) as f32);
+        let (dx, dy) = ((x0 + i as i32 * step) as f32, (nav_y() + 54) as f32);
         c.disc(dx, dy, 5.5, BLACK);
         if i != s.page {
             c.disc(dx, dy, 3.5, WHITE);
@@ -475,7 +516,7 @@ mod tests {
         assert!(l.tiles[3].2 .1 > l.tiles[0].2 .1);
         assert_eq!(l.labels.len(), 3);
         let last = l.tiles[3].2;
-        assert!(last.1 + last.3 <= grid_bottom(1) && last.0 + last.2 <= W - MARGIN);
+        assert!(last.1 + last.3 <= grid_bottom(1) && last.0 + last.2 <= w() - MARGIN);
         assert_eq!(l.hit(last.0 + 5, last.1 + 5), Some(3));
         assert_eq!(l.hit(0, 0), None);
     }
@@ -521,7 +562,7 @@ mod tests {
 
     #[test]
     fn columns_are_chosen_to_fill_the_page() {
-        let (w, h) = (W - 2 * MARGIN, grid_bottom(2) - TOP);
+        let (w, h) = (w() - 2 * MARGIN, grid_bottom(2) - TOP);
         assert_eq!(auto_columns(6, w, h), 3);
         assert_eq!(auto_columns(8, w, h), 4);
         assert_eq!(auto_columns(4, w, h), 2);
@@ -534,22 +575,49 @@ mod tests {
     fn pages_leave_room_for_the_navigation_bar() {
         let cfg = Config::parse(include_str!("../tiles.example.json")).unwrap();
         for l in Layout::all(&cfg, None) {
-            assert!(l.tiles.iter().all(|t| t.2 .2 >= 80 && t.2 .3 >= 80 && t.2 .1 + t.2 .3 <= NAV_Y - GAP));
+            assert!(l.tiles.iter().all(|t| t.2 .2 >= 80 && t.2 .3 >= 80 && t.2 .1 + t.2 .3 <= nav_y() - GAP));
         }
-        assert_eq!(nav_hit(2, prev_rect().0 + 1, NAV_Y + 1), Some(Target::Prev));
-        assert_eq!(nav_hit(2, W - MARGIN - 1, NAV_Y + 1), Some(Target::Next));
-        assert_eq!(nav_hit(1, prev_rect().0 + 1, NAV_Y + 1), None);
+        assert_eq!(nav_hit(2, prev_rect().0 + 1, nav_y() + 1), Some(Target::Prev));
+        assert_eq!(nav_hit(2, w() - MARGIN - 1, nav_y() + 1), Some(Target::Next));
+        assert_eq!(nav_hit(1, prev_rect().0 + 1, nav_y() + 1), None);
+    }
+
+    #[test]
+    fn portrait_layouts_stay_on_the_portrait_canvas() {
+        set_portrait(true);
+        assert_eq!((w(), h()), (758, 1024));
+        let cfg = Config::parse(
+            r#"{"orientation": "portrait", "columns": 4, "portrait_columns": 3, "pages": [
+                {"title": "A", "tiles": [{"name": "a", "entity": "sensor.a"}, {"name": "b", "entity": "sensor.b"},
+                    {"name": "c", "entity": "sensor.c"}, {"name": "d", "entity": "sensor.d"}]},
+                {"title": "B", "portrait_columns": 2, "tiles": [{"name": "a", "entity": "sensor.a"}, {"name": "b", "entity": "sensor.b"},
+                    {"name": "c", "entity": "sensor.c"}]}]}"#,
+        )
+        .unwrap();
+        let layouts = Layout::all(&cfg, None);
+        // the page's portrait columns win over the global ones; `columns` is not used in portrait
+        let xs = |l: &Layout| l.tiles.iter().map(|t| t.2 .0).collect::<std::collections::BTreeSet<_>>().len();
+        assert_eq!((xs(&layouts[0]), xs(&layouts[1])), (3, 2));
+        for l in &layouts {
+            assert!(l.tiles.iter().all(|t| t.2 .0 + t.2 .2 <= w() - MARGIN && t.2 .1 + t.2 .3 <= nav_y() - GAP));
+        }
+        let (prev, next) = (prev_rect(), next_rect());
+        assert!(prev.0 + prev.2 < next.0 && next.0 + next.2 <= w() - MARGIN);
+        assert_eq!(nav_hit(2, next.0 + 1, nav_y() + 1), Some(Target::Next));
+        let (x, y, bw, bh) = exit_rect();
+        assert!(x + bw <= w() - MARGIN && y + bh < HEADER_H);
+        assert_eq!(exit_hit(w() - 1, 0), Some(Target::Exit));
     }
 
     #[test]
     fn the_x_button_is_in_the_header_and_easy_to_hit() {
-        let (x, y, w, h) = exit_rect();
-        assert!(x + w <= W - MARGIN && y + h < HEADER_H && HEADER_H < TOP);
-        assert_eq!(exit_hit(x + w / 2, y + h / 2), Some(Target::Exit));
+        let (x, y, bw, bh) = exit_rect();
+        assert!(x + bw <= w() - MARGIN && y + bh < HEADER_H && HEADER_H < TOP);
+        assert_eq!(exit_hit(x + bw / 2, y + bh / 2), Some(Target::Exit));
         // the touch area reaches the corner of the screen, so it is bigger than the box
-        assert_eq!(exit_hit(W - 1, 0), Some(Target::Exit));
+        assert_eq!(exit_hit(w() - 1, 0), Some(Target::Exit));
         assert_eq!(exit_hit(x - 10, HEADER_H - 1), Some(Target::Exit));
         assert_eq!(exit_hit(x - 11, 40), None);
-        assert_eq!(exit_hit(x + w / 2, HEADER_H), None);
+        assert_eq!(exit_hit(x + bw / 2, HEADER_H), None);
     }
 }

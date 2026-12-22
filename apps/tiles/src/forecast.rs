@@ -193,7 +193,8 @@ pub fn draw(c: &mut Canvas, f: &mut Fonts, s: &State, page: &Page, area: Rect) {
     } else if hours.is_empty() {
         y
     } else {
-        y + h * 56 / 100
+        // The daily row needs about 210 px: a tall (portrait) page gives the rest to the hourly part
+        y + h - (h * 44 / 100).min(250)
     };
     if !hours.is_empty() {
         hourly(c, f, s, &hours, (x, y, w, split - y));

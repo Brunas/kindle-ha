@@ -20,7 +20,7 @@ ui/                    crate kindle-ui, shared by every app
   fonts/               IBM Plex Sans (OFL)
 apps/home/             wall panel, Paperwhite 2 landscape (also runs downscaled on a Kindle Touch)
   home.example.json    what the panel shows: rooms, scenes, lock… (config.rs documents every field)
-apps/tiles/            generic tile panel, Paperwhite landscape: pages of tiles from tiles.json (tiles.example.json,
+apps/tiles/            generic tile panel, Paperwhite landscape or portrait (`orientation`): pages of tiles from tiles.json (tiles.example.json,
                        config.rs documents every field), ‹ › and swipe, PGM image tiles; app_name = tiles in hadash;
                        with an `mqtt` file, reports the Kindle battery to HA (report.rs, MQTT discovery);
                        forecast pages (forecast.rs), front light timeout and night hours (light.rs), Wi-Fi

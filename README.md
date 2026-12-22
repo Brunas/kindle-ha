@@ -61,7 +61,7 @@ so the screen only shows the command just sent).
 
 ## The tile panel (`apps/tiles`)
 
-An alternative to the wall panel: a plain grid of tiles for any Home Assistant entity. Same screen size, in landscape.
+An alternative to the wall panel: a plain grid of tiles for any Home Assistant entity. Landscape (1024 × 758) by default, or portrait (758 × 1024) with `"orientation": "portrait"`.
 Everything is described in `tiles.json`: start from [`tiles.example.json`](apps/tiles/tiles.example.json);
 [`config.rs`](apps/tiles/src/config.rs) documents every field.
 

@@ -1,4 +1,4 @@
-//! tiles — a config-driven Home Assistant tile panel for a Kindle Paperwhite, in landscape (1024 × 758).
+//! tiles — a config-driven Home Assistant tile panel for a Kindle Paperwhite, in landscape (1024 × 758) or portrait (`"orientation": "portrait"`).
 //!
 //! A header (clock, Wi-Fi signal, Kindle battery, outside temperature, sky), then one or more pages of tiles described in `tiles.json` (see
 //! `tiles.example.json` and `config.rs`): readings, pictures, and controls for lights, switches, scripts, locks and
@@ -38,7 +38,7 @@ use std::process::Command;
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-pub const BUILD: u32 = 11;
+pub const BUILD: u32 = 12;
 const DEFAULT_DIR: &str = "/mnt/us/hadash";
 /// Written on a deliberate exit (X button, or 3 s press): the Paperwhite scripts do not restart the app until the next boot.
 const PAUSE_FILE: &str = "/tmp/kindle-ha-pause";
@@ -210,6 +210,8 @@ fn main() {
     eprintln!("tiles: build {}", BUILD);
     let token = setting("HA_TOKEN", &dir, "token").expect("no Home Assistant token");
     let cfg = config::Config::load(&dir);
+    let portrait = cfg.orientation == config::Orientation::Portrait;
+    draw::set_portrait(portrait);
     let layouts = Layout::all(&cfg, Some(&dir));
     let refresh =
         Duration::from_secs(setting("REFRESH_SECONDS", &dir, "refresh_seconds").and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_REFRESH));
@@ -218,7 +220,7 @@ fn main() {
     let (tx_ha, rx_ha) = channel();
     let (tx_touch, rx_touch) = channel();
     let (tx_power, rx_power) = channel();
-    let screen = Screen::new(Model::Paperwhite2, true);
+    let screen = Screen::new(Model::Paperwhite2, !portrait);
     let ha = ha::connect_with_forecasts(&dir, token, cfg.entities(), cfg.forecasts(), tx_ha);
     let mut report = report::start(&dir, BUILD);
     input::listen_with_down(tx_touch, screen, setting("TOUCH", &dir, "touch").unwrap_or_default());
