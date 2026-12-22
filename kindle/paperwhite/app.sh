@@ -6,6 +6,7 @@
 #   (hadash.sh shows the sleep image; waking up restarts the app).
 # - X button or long press (3 s): the app exits for good until next reboot (/tmp/kindle-ha-pause) and the Kindle UI
 #   comes back. Starting this script again (documents/hadash-start.sh) brings the app back.
+PATH=$PATH:/usr/sbin:/sbin   # stop and start are in /sbin, which an SSH session does not have on its PATH
 D=/mnt/us/hadash
 LOG=$D/hadash.log
 APP=$(cat $D/app_name 2>/dev/null || echo home)   # binary to run: home (default) or tiles

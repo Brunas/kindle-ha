@@ -119,7 +119,8 @@ docker run --rm -v "$PWD":/src -w /src rust:1-alpine sh -c 'apk add -q musl-dev 
   must not outlive the pause: `app.sh` clears it on every start, or the next sleep/wake never brings the app back
   (it did, 2026-12-22). The start script runs inside the Kindle UI that `app.sh` stops, so it starts both detached (`setsid`).
   Bring the UI back as `app.sh` does: `start lab126_gui` first, then `start framework` (only the framework = blank screen).
-  `stop`/`start` live in `/sbin`, not on the SSH PATH. `outOfScreenSaver` arrives up to a minute after the framework
+  `stop`/`start` live in `/sbin`, not on the SSH PATH: `app.sh` and `hadash-stop.sh` add it themselves, otherwise an app
+  started over SSH leaves a blank screen when it exits. `outOfScreenSaver` arrives up to a minute after the framework
   starts, so a pause flag removed too early lets `hadash.sh` relaunch the dashboard over the UI.
 - **WebSocket handshake**: `Sec-WebSocket-Key` must be the base64 of exactly 16 bytes, or HA answers 400.
 - **Use HA's IP address**: the Kindle does not resolve mDNS (`homeassistant.local`).
