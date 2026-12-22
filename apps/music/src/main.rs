@@ -380,6 +380,7 @@ fn main() {
         while let Ok(msg) = rx_ha.try_recv() {
             match msg {
                 ha::Message::Connected(ok) => app.connected = ok,
+                ha::Message::Forecast(..) => {}
                 ha::Message::State(id, state, attrs, _) => {
                     let p = app.players.entry(id).or_default();
                     if !state.is_empty() {

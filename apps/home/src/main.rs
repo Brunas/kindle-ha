@@ -348,6 +348,7 @@ fn main() {
                 s.connected = c;
                 redraw = true;
             }
+            Ok(Event::Ha(ha::Message::Forecast(..))) => {}
             Ok(Event::Ha(ha::Message::State(id, state, attrs, lc))) => {
                 if !state.is_empty() {
                     s.values.insert(id.clone(), state);
