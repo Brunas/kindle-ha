@@ -8,6 +8,14 @@
 use serde::Deserialize;
 use std::collections::HashMap;
 
+#[derive(Deserialize, Default, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Orientation {
+    #[default]
+    Landscape,
+    Portrait,
+}
+
 #[derive(Deserialize, Default, Debug)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
@@ -22,8 +30,13 @@ pub struct Config {
     pub outside_temperature: Option<String>,
     /// Shown next to the sky when it differs from the outside temperature by 1° or more.
     pub feels_like: Option<String>,
-    /// Grid columns of every page (default: chosen per page so the tiles fill the screen).
+    /// Screen orientation (default landscape). Portrait is 758 × 1024: the header and the navigation bar are
+    /// narrower, and the grid ignores `columns` (designed for the wider landscape screen).
+    pub orientation: Orientation,
+    /// Grid columns of every page in landscape (default: chosen per page so the tiles fill the screen).
     pub columns: Option<usize>,
+    /// Grid columns of every page in portrait (default: chosen per page).
+    pub portrait_columns: Option<usize>,
     /// Seconds without a touch before the panel goes back to the first page (default 60, 0 = never).
     pub home_after_seconds: Option<u64>,
     /// Automatic scrolling: seconds each page stays before the next one (default 0 = never, minimum 5). A touch
@@ -51,6 +64,7 @@ pub struct Page {
     /// Shown in the navigation bar.
     pub title: String,
     pub columns: Option<usize>,
+    pub portrait_columns: Option<usize>,
     pub sections: Vec<Section>,
     /// Shortcut: one untitled section with these tiles, before `sections`.
     pub tiles: Vec<Tile>,
@@ -394,6 +408,13 @@ mod tests {
         assert_eq!((c.pages[0].title.as_str(), c.pages[0].sections[0].title.as_str()), ("", "A"));
         assert_eq!((c.pages[1].title.as_str(), c.pages[1].sections[0].tiles[0].name.as_str()), ("P", "p"));
         assert_eq!(c.tiles().count(), 2);
+    }
+
+    #[test]
+    fn orientation_defaults_to_landscape() {
+        assert_eq!(Config::parse(r#"{"pages": []}"#).unwrap().orientation, Orientation::Landscape);
+        assert_eq!(Config::parse(r#"{"orientation": "portrait", "pages": []}"#).unwrap().orientation, Orientation::Portrait);
+        assert!(Config::parse(r#"{"orientation": "sideways", "pages": []}"#).is_err());
     }
 
     #[test]
