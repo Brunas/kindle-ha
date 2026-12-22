@@ -52,7 +52,7 @@ while read ev rest; do
   case "$ev" in
     goingToScreenSaver) touch /tmp/kindle-ha-asleep
                         [ -f /tmp/hadash-app.pid ] && kill "$(cat /tmp/hadash-app.pid)" 2>/dev/null
-                        killall home 2>/dev/null
+                        killall home tiles 2>/dev/null
                         ( sleep 3; draw ) & ;;
     readyToSuspend) [ -n "$IMG_URL" ] && lipc-set-prop com.lab126.powerd rtcWakeup $INTERVAL ;;
     wakeupFromSuspend) wakeup & ;;

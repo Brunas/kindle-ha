@@ -31,7 +31,8 @@ const FR: Texts = Texts {
 
 pub fn texts(lang: Lang) -> &'static Texts {
     match lang {
-        Lang::En => &EN,
+        // No Lithuanian table in this app yet
+        Lang::En | Lang::Lt => &EN,
         Lang::Fr => &FR,
     }
 }

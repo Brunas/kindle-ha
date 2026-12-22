@@ -108,7 +108,7 @@ impl Texts {
         match self.lang {
             Lang::Fr if m == 0 => format!("{} h", h),
             Lang::Fr => format!("{} h {:02}", h, m),
-            Lang::En => format!("{}:{:02}", h, m),
+            Lang::En | Lang::Lt => format!("{}:{:02}", h, m),
         }
     }
 
@@ -116,7 +116,7 @@ impl Texts {
     pub fn hour(&self, h: i64) -> String {
         match self.lang {
             Lang::Fr => format!("{} h", h),
-            Lang::En => format!("{} {}", if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "am" } else { "pm" }),
+            Lang::En | Lang::Lt => format!("{} {}", if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "am" } else { "pm" }),
         }
     }
 
@@ -124,7 +124,7 @@ impl Texts {
     pub fn decimal(&self, s: String) -> String {
         match self.lang {
             Lang::Fr => s.replace('.', ","),
-            Lang::En => s,
+            Lang::En | Lang::Lt => s,
         }
     }
 
@@ -417,7 +417,8 @@ const FR: Texts = Texts {
 
 pub fn texts(lang: Lang) -> &'static Texts {
     match lang {
-        Lang::En => &EN,
+        // No Lithuanian table in this app yet
+        Lang::En | Lang::Lt => &EN,
         Lang::Fr => &FR,
     }
 }

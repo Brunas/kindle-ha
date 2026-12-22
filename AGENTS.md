@@ -16,10 +16,17 @@ ui/                    crate kindle-ui, shared by every app
   src/ha.rs            Home Assistant WebSocket client: auth, subscribe_entities, weather/subscribe_forecast,
                        call_service, ping, reconnect
   src/mqtt.rs          minimal MQTT publisher (retained, last will, reconnect) for HA discovery; `mqtt` settings file
-  src/i18n.rs          on-screen language (en, fr) and {placeholder} filling
+  src/i18n.rs          on-screen language (en, fr, lt) and {placeholder} filling
   fonts/               IBM Plex Sans (OFL)
 apps/home/             wall panel, Paperwhite 2 landscape (also runs downscaled on a Kindle Touch)
   home.example.json    what the panel shows: rooms, scenes, lock… (config.rs documents every field)
+apps/tiles/            generic tile panel, Paperwhite landscape: pages of tiles from tiles.json (tiles.example.json,
+                       config.rs documents every field), ‹ › and swipe, PGM image tiles; app_name = tiles in hadash;
+                       with an `mqtt` file, reports the Kindle battery to HA (report.rs, MQTT discovery);
+                       forecast pages (forecast.rs), front light timeout and night hours (light.rs), Wi-Fi
+                       icon and power saving only on battery (wifi.rs), X button in the header (leaves the panel),
+                       automatic scrolling through the pages and return to the first one (scroll.rs), warnings on a tile
+                       (`alerts`), lowest of several sensors (`lowest_of`), climate entities as toggles
 apps/music/            music remote (Kindle Touch): Music Assistant albums here or on speakers, offline albums
   device/              before.sh / after.sh / mixer.sh, run around the app on the Kindle
 apps/intercom/         hold to talk on the Kindle Touch, the message plays on a speaker
@@ -86,7 +93,8 @@ docker run --rm -v "$PWD":/src -w /src rust:1-alpine sh -c 'apk add -q musl-dev 
 - **Paperwhite** (`kindle/paperwhite/`): `/mnt/us/emergency.sh` (jailbreak boot hook) starts `hadash.sh` (sleep and
   wake events) and `app.sh` (pauses the Kindle UI, runs `home` with `APP_DIR=/mnt/us/hadash`). Power button: the app
   writes `/tmp/kindle-ha-sleep` and exits, `app.sh` gives the Kindle its real sleep, waking up restarts the app.
-  3 s press: `/tmp/kindle-ha-pause`, the app stays off until reboot or until `app.sh` is started again: the library item `documents/hadash-start.sh`; `app.sh` removes the flag. `restart` in the app folder: restart the binary.
+  3 s press, or the X button of `apps/tiles` (two taps): `/tmp/kindle-ha-pause`, the app stays off until reboot or until
+  `app.sh` is started again: the library item `documents/hadash-start.sh`; `app.sh` removes the flag. `restart` in the app folder: restart the binary.
 - **Kindle Touch** (`kindle/touch/`, setup in `docs/kindle-touch-setup.md`): at boot, `kindle-ha-autostart.conf`
   cancels the Kindle UI and runs `start.sh` (waits for Wi-Fi), which runs `launcher.sh`: it lightens the Kindle, runs
   the app named in `startup-app`, then the home screen (`launcher`), then the app tapped there, and so on. Home in an
@@ -124,6 +132,9 @@ docker run --rm -v "$PWD":/src -w /src rust:1-alpine sh -c 'apk add -q musl-dev 
   and keeps the output busy (squeezelite then logs "Resource busy"); the microphone's voice is on one channel only,
   not always the same; headphones need one write to the codec's diagnostic node after each stream start.
 - **macOS** copies `._*` files onto the Kindle volume: `tools/install-paperwhite.sh` cleans them with `dot_clean`.
+- **Paperwhite 1 Wi-Fi power saving ignores ARP requests**: SSH from a computer fails ("Host is down") until the
+  Kindle has talked to it (on battery, retry several times or use USB). `"wifi_power_save_on_battery_only": true` in
+  `tiles.json` turns it off on external power.
 - **Charge-only micro-USB cables** exist. A Kindle dead for years: charge it a while, then hold power 40 s.
 
 ## 6. Bring-up for a new home

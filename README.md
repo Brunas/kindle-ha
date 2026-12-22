@@ -18,7 +18,7 @@ render server, no browser and no polling.
 
 > This repository is a **reference implementation**, written to be read and adapted by AI coding agents (and their
 > humans). Start with [`AGENTS.md`](AGENTS.md): how it works, how to adapt it to another home, and the traps we
-> already fell into. On-screen texts exist in English and French.
+> already fell into. On-screen texts exist in English and French, plus Lithuanian for the tile panel.
 
 ## What is inside
 
@@ -26,6 +26,7 @@ render server, no browser and no polling.
 | --- | --- | --- |
 | [`ui/`](ui) | all | the toolkit: canvas, widgets, e-ink display, touch, HA client, languages |
 | [`apps/home`](apps/home) | Paperwhite 2 (also Kindle Touch, downscaled) | wall panel: rooms, scenes, suggestions, lock, away mode… described by a `home.json` |
+| [`apps/tiles`](apps/tiles) | Paperwhite | generic tile panel: pages of sensors, switches, locks, pictures and forecasts, described by a `tiles.json` |
 | [`apps/music`](apps/music) | Kindle Touch | music remote: Music Assistant albums on the Kindle (squeezelite) or on speakers, plus offline albums |
 | [`apps/intercom`](apps/intercom) | Kindle Touch | hold to talk, the message plays on a speaker of the house |
 | [`apps/launcher`](apps/launcher) | Kindle Touch | home screen, one tile per app |
@@ -58,6 +59,41 @@ Design rules that made it pleasant to live with: calm by default (nothing shown 
 at a time, 80 px touch targets, and **never display a state you do not really know** (the IR skylights report nothing,
 so the screen only shows the command just sent).
 
+## The tile panel (`apps/tiles`)
+
+An alternative to the wall panel: a plain grid of tiles for any Home Assistant entity. Same screen size, in landscape.
+Everything is described in `tiles.json`: start from [`tiles.example.json`](apps/tiles/tiles.example.json);
+[`config.rs`](apps/tiles/src/config.rs) documents every field.
+
+- **pages** of tiles, with ‹ › buttons, a swipe or automatic scrolling;
+- **readings** with unit, decimals, scale and a detail line, warnings ("trunk open"), the lowest of several sensors;
+- **controls** for lights, switches, climate, scripts, scenes, locks and vacuums, with an optional second tap to confirm;
+- **forecast pages** (next hours, next days) from a `weather` entity, and **pictures** (8-bit PGM files, copied next to
+  `tiles.json` on the Kindle);
+- **front light** that goes off after a while and stays off during night hours;
+- an **X button** (two taps) that brings the Kindle UI back.
+
+<p>
+<img src="docs/images/tiles.png" alt="Tile panel, car page: picture, battery, climate switch, charging, doors with a trunk warning, charger switch, lowest tyre pressure" width="49%">
+<img src="docs/images/tiles-forecast.png" alt="Tile panel, forecast page: hourly temperatures and precipitation, then the next seven days" width="49%">
+</p>
+
+**Languages**: `LANG_UI=fr` or `LANG_UI=lt` when installing. The other apps have no Lithuanian texts and show English.
+
+**Kindle battery in Home Assistant** (optional, needs an MQTT broker and the MQTT integration): put a file named `mqtt`
+in the Kindle's `hadash` folder. The Kindle then appears as a device with its battery level and charging state. The
+connection is not encrypted, so keep it on the local network.
+
+```
+host=192.168.1.10:1883
+user=kindle
+password=xxxx
+id=kindle_paperwhite
+name=Kindle Paperwhite
+```
+
+Without `host`, it uses Home Assistant's address and port 1883. `id` and `name` are optional.
+
 ## Why it is fast
 
 | Typical Kindle dashboard | This app |
@@ -88,6 +124,17 @@ HA_HOST=192.168.1.10:8123 HA_TOKEN_FILE=~/kindle_token HOME_CONFIG_FILE=home.jso
 # 5. Eject, reboot the Kindle: the app starts ~45 s after boot.
 ```
 
+For the tile panel, steps 3 and 4 become:
+
+```sh
+HA_HOST=192.168.1.10:8123 HA_TOKEN=xxxx TILES_CONFIG_FILE=tiles.json tools/preview.sh tiles
+./build.sh tiles
+APP=tiles HA_HOST=192.168.1.10:8123 HA_TOKEN_FILE=~/kindle_token TILES_CONFIG_FILE=tiles.json tools/install-paperwhite.sh
+```
+
+To update later, build again and run `tools/install-paperwhite.sh` alone: it keeps the app, address, token and config
+already on the Kindle. `APP=home` or `APP=tiles` switches to the other panel.
+
 To start or stop the panel from the Kindle, open "Home dashboard - start" or "Home dashboard - stop" in the library (if
 your jailbreak supports scriptlets). After a stop, the panel stays off, even after a reboot, until you start it again.
 
@@ -95,7 +142,8 @@ Kindle Touch (launcher, music, intercom): [docs/kindle-touch-setup.md](docs/kind
 
 ## Status
 
-The apps run daily on a Paperwhite 2 (since October 2026) and a Kindle Touch (since December 2026). The install
+The apps run daily on a Paperwhite 2 (since October 2026) and a Kindle Touch (since December 2026). The tile panel runs
+on a Paperwhite 1 (firmware 5.6.1.1, since December 2026) and has not been tried on other models. The install
 scripts are cleaned-up versions of the ones in use and have **not yet been tested on a fresh Kindle**. Please report
 what breaks.
 
@@ -111,7 +159,7 @@ There is no UI framework: the apps draw every rectangle and letter themselves on
 | [WinterBreak](https://kindlemodding.org/jailbreaking/WinterBreak2/) by [KindleModding](https://kindlemodding.org/) | Jailbreak; also installs FBInk on the Kindle | see their site |
 | [FBInk](https://github.com/NiLuJe/FBInk) by NiLuJe | Pushes each frame to the e-ink screen (called as a separate program, not bundled here) | GPL-3.0 |
 | [squeezelite](https://github.com/ralph-irving/squeezelite), [ALSA](https://www.alsa-project.org/), [Opus](https://opus-codec.org/) | Music and sound on the Kindle Touch (built by `tools/static/`, not bundled) | GPL-3.0 / LGPL-2.1 / BSD |
-| [serde](https://serde.rs/) | `home.json` | MIT / Apache-2.0 |
+| [serde](https://serde.rs/) | `home.json`, `tiles.json` | MIT / Apache-2.0 |
 | [fontdue](https://github.com/mooman219/fontdue) | Font rasterizing | MIT / Apache-2.0 / Zlib |
 | [serde_json](https://github.com/serde-rs/json) | Home Assistant messages | MIT / Apache-2.0 |
 | [IBM Plex Sans](https://github.com/IBM/plex) | Typeface, embedded in the binary | SIL OFL 1.1 (`ui/fonts/OFL.txt`) |

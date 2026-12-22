@@ -220,7 +220,7 @@ impl State {
         let weekday = self.t.days[days.rem_euclid(7) as usize];
         let date = match self.t.lang {
             kindle_ui::i18n::Lang::Fr => format!("{} {} {}", weekday, day, self.t.months[month as usize - 1]),
-            kindle_ui::i18n::Lang::En => format!("{} {} {}", weekday, self.t.months[month as usize - 1], day),
+            kindle_ui::i18n::Lang::En | kindle_ui::i18n::Lang::Lt => format!("{} {} {}", weekday, self.t.months[month as usize - 1], day),
         };
         (format!("{}:{:02}", s / 3600, (s % 3600) / 60), date)
     }

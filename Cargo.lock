@@ -202,6 +202,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tiles"
+version = "0.1.0"
+dependencies = [
+ "kindle-ui",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ttf-parser"
 version = "0.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

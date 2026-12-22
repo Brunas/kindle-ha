@@ -13,6 +13,7 @@ token
 ha_host
 mqtt
 home.json
+tiles.json
 *.gray
 # Private working notes (kept locally, not published)
 HANDOVER.md

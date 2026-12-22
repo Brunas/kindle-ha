@@ -1,0 +1,16 @@
+[package]
+name = "tiles"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Config-driven Home Assistant tile panel (toggles, buttons, locks, vacuums, sensor readouts), landscape"
+license.workspace = true
+
+[[bin]]
+name = "tiles"
+path = "src/main.rs"
+
+[dependencies]
+kindle-ui = { path = "../../ui" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

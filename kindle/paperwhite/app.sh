@@ -4,16 +4,17 @@
 # - /mnt/us/hadash/restart (dropped from the computer by install.sh): the app exits and this script restarts it.
 # - Power button: the app writes /tmp/kindle-ha-sleep and exits; we give the Kindle back its UI and real sleep
 #   (hadash.sh shows the sleep image; waking up restarts the app).
-# - Long press (3 s): the app exits for good until next reboot (/tmp/kindle-ha-pause) and the Kindle UI comes back.
-#   Starting this script again (documents/hadash-start.sh) brings the app back.
+# - X button or long press (3 s): the app exits for good until next reboot (/tmp/kindle-ha-pause) and the Kindle UI
+#   comes back. Starting this script again (documents/hadash-start.sh) brings the app back.
 PATH=$PATH:/usr/sbin:/sbin   # stop and start are in /sbin, which an SSH session does not have on its PATH
 D=/mnt/us/hadash
 LOG=$D/hadash.log
+APP=$(cat $D/app_name 2>/dev/null || echo home)   # binary to run: home (default) or tiles
 PIDF=/tmp/hadash-app.pid
 
 [ -f $PIDF ] && kill -0 "$(cat $PIDF)" 2>/dev/null && exit 0
 echo $$ > $PIDF
-# Started on purpose (boot, library, wake-up), so a pause left by a 3 s press no longer applies: otherwise
+# Started on purpose (boot, library, wake-up), so a pause left by the X button or a 3 s press no longer applies: otherwise
 # the next power-button sleep would never bring the app back
 rm -f /tmp/kindle-ha-asleep /tmp/kindle-ha-sleep /tmp/kindle-ha-pause
 log() { echo "$(date '+%F %T') app: $*" >> $LOG; }
@@ -32,8 +33,8 @@ fi
 
 ui_pause
 lipc-set-prop com.lab126.powerd preventScreenSaver 1
-log "start"
-APP_DIR=$D $D/home >> $LOG 2>&1
+log "start $APP"
+APP_DIR=$D $D/$APP >> $LOG 2>&1
 rm -f $PIDF
 
 if [ -f $D/restart ]; then rm -f $D/restart; exec sh $D/app.sh; fi

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["ui", "apps/launcher", "apps/music", "apps/intercom", "apps/home", "apps/messages"]
+members = ["ui", "apps/launcher", "apps/music", "apps/intercom", "apps/home", "apps/messages", "apps/tiles"]
 
 [workspace.package]
 # The Kindle builds use the Rust of Alpine 3.20 (build.sh): keep the code compatible with it.
