@@ -44,7 +44,7 @@ intercom (pick a speaker, hold to talk, the message plays on it) and the music r
 
 ## The wall panel (`apps/home`)
 
-Landscape, 1024 × 758, IBM Plex Sans, 16 gray levels. Everything below is optional, switched on by `home.json`:
+Landscape (1024 × 758) by default, or portrait (758 × 1024) with `"orientation": "portrait"` in `home.json`; IBM Plex Sans, 16 gray levels. Everything below is optional, switched on by `home.json`:
 
 - header: time, date, next garbage collection;
 - one **suggestion band** at a time, by priority (door left open, CO₂, electricity peak, light a fire…), empty when

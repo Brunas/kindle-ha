@@ -18,7 +18,7 @@ ui/                    crate kindle-ui, shared by every app
   src/mqtt.rs          minimal MQTT publisher (retained, last will, reconnect) for HA discovery; `mqtt` settings file
   src/i18n.rs          on-screen language (en, fr, lt) and {placeholder} filling
   fonts/               IBM Plex Sans (OFL)
-apps/home/             wall panel, Paperwhite 2 landscape (also runs downscaled on a Kindle Touch)
+apps/home/             wall panel, Paperwhite 2 landscape or portrait (`orientation`; also downscaled on a Kindle Touch)
   home.example.json    what the panel shows: rooms, scenes, lock… (config.rs documents every field)
 apps/tiles/            generic tile panel, Paperwhite landscape or portrait (`orientation`): pages of tiles from tiles.json (tiles.example.json,
                        config.rs documents every field), ‹ › and swipe, PGM image tiles; app_name = tiles in hadash;
@@ -64,7 +64,7 @@ docker run --rm -v "$PWD":/src -w /src rust:1-alpine sh -c 'apk add -q musl-dev 
 - **Nothing house-specific in code.** Entity IDs and labels of a home go in settings files on the device
   (`home.json`, `outputs`, `speakers`, `albums/list`…), never in `.rs` files. Examples in the repo are fictional.
 - **Sizes**: design at Paperwhite 2 size (212 dpi) and pass every size through `screen.u()` / `uf()`, so a button
-  stays about 1 cm on every device. `apps/home` is the exception: fixed 1024 × 758 layout, downscaled by `display`.
+  stays about 1 cm on every device. `apps/home` is the exception: fixed 1024 × 758 layout (758 × 1024 in portrait), downscaled by `display`.
 - **Settings**: `kindle_ui::screen::setting(ENV_VAR, dir, file)` reads an env var or a file; `app_dir(default)` gives
   the app folder (`APP_DIR`, set by the launchers).
 - **Show the human a mockup before building for the device.** Every app has a `MOCKUP=/path.png` mode (or
