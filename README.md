@@ -88,6 +88,9 @@ HA_HOST=192.168.1.10:8123 HA_TOKEN_FILE=~/kindle_token HOME_CONFIG_FILE=home.jso
 # 5. Eject, reboot the Kindle: the app starts ~45 s after boot.
 ```
 
+To start or stop the panel from the Kindle, open "Home dashboard - start" or "Home dashboard - stop" in the library (if
+your jailbreak supports scriptlets). After a stop, the panel stays off, even after a reboot, until you start it again.
+
 Kindle Touch (launcher, music, intercom): [docs/kindle-touch-setup.md](docs/kindle-touch-setup.md).
 
 ## Status
