@@ -106,6 +106,14 @@ pub struct Section {
     pub tiles: Vec<Tile>,
 }
 
+/// A small picture at the top right of a tile.
+#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Icon {
+    /// Wall-mounted air conditioner (cooling and heating alike).
+    Ac,
+}
+
 #[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -132,6 +140,8 @@ pub struct Tile {
     pub image: Option<String>,
     /// Number of grid columns the tile covers (default 1).
     pub span: Option<usize>,
+    /// Picture at the top right of the tile, next to the name.
+    pub icon: Option<Icon>,
     /// Default: from the domain (light, switch, input_boolean, fan → toggle; script, scene, button,
     /// input_button → button; lock; vacuum; anything else → sensor). `toggle` also works for `climate`.
     pub kind: Option<Kind>,
