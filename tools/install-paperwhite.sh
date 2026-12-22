@@ -20,8 +20,6 @@ printf '%s\n' "$APP" > "$K/hadash/app_name"
 [ -f "$K/hadash/config.sh" ] || cp -f "$P/config.sh" "$K/hadash/"
 cp -f "$P/emergency.sh" "$K/emergency.sh"
 cp -f "$P/documents/hadash-start.sh" "$P/documents/hadash-stop.sh" "$K/documents/"
-# KUAL menu "Home dashboard" (start, stop), when KUAL is installed
-if [ -d "$K/extensions" ]; then mkdir -p "$K/extensions/hadash" && cp -f "$P/extensions/hadash/config.xml" "$P/extensions/hadash/menu.json" "$K/extensions/hadash/"; fi
 [ -n "$HA_HOST" ] && printf '%s\n' "$HA_HOST" > "$K/hadash/ha_host"
 [ -n "$HA_TOKEN_FILE" ] && cp -f "$HA_TOKEN_FILE" "$K/hadash/token"
 [ -n "$HOME_CONFIG_FILE" ] && cp -f "$HOME_CONFIG_FILE" "$K/hadash/home.json"

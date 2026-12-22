@@ -136,8 +136,7 @@ To update later, build again and run `tools/install-paperwhite.sh` alone: it kee
 already on the Kindle. `APP=home` or `APP=tiles` switches to the other panel.
 
 To start or stop the panel from the Kindle, open "Home dashboard - start" or "Home dashboard - stop" in the library (if
-your jailbreak supports scriptlets). If [KUAL](https://kindlemodding.org/) is installed, the installer also adds a
-"Home dashboard" menu there. After a stop, the panel stays off, even after a reboot, until you start it again.
+your jailbreak supports scriptlets). After a stop, the panel stays off, even after a reboot, until you start it again.
 
 Kindle Touch (launcher, music, intercom): [docs/kindle-touch-setup.md](docs/kindle-touch-setup.md).
 

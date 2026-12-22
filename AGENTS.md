@@ -32,8 +32,7 @@ apps/music/            music remote (Kindle Touch): Music Assistant albums here 
 apps/intercom/         hold to talk on the Kindle Touch, the message plays on a speaker
 apps/launcher/         Kindle Touch home screen: one tile per app
 apps/messages/         prototype (mockup only): audio messages between two Kindles
-kindle/paperwhite/     device scripts of the Paperwhite (boot hook, sleep loop, app runner, library start/stop scripts,
-                       KUAL menu in extensions/hadash)
+kindle/paperwhite/     device scripts of the Paperwhite (boot hook, sleep loop, app runner, library start/stop scripts)
 kindle/touch/          device scripts of the Kindle Touch (launcher loop, start, stop, autostart)
 tools/                 install-paperwhite.sh (USB), install-touch.sh (SSH), preview.sh, static/ (FBInk, squeezelite,
                        amixer/arecord, play-opus builds)
@@ -95,8 +94,7 @@ docker run --rm -v "$PWD":/src -w /src rust:1-alpine sh -c 'apk add -q musl-dev 
   wake events) and `app.sh` (pauses the Kindle UI, runs `home` with `APP_DIR=/mnt/us/hadash`). Power button: the app
   writes `/tmp/kindle-ha-sleep` and exits, `app.sh` gives the Kindle its real sleep, waking up restarts the app.
   3 s press, or the X button of `apps/tiles` (two taps): `/tmp/kindle-ha-pause`, the app stays off until reboot or until
-  `app.sh` is started again: the library item `documents/hadash-start.sh` or the KUAL entry "Home dashboard" → "Start the
-  dashboard" (`extensions/hadash`); `app.sh` removes the flag. `restart` in the app folder: restart the binary.
+  `app.sh` is started again: the library item `documents/hadash-start.sh`; `app.sh` removes the flag. `restart` in the app folder: restart the binary.
 - **Kindle Touch** (`kindle/touch/`, setup in `docs/kindle-touch-setup.md`): at boot, `kindle-ha-autostart.conf`
   cancels the Kindle UI and runs `start.sh` (waits for Wi-Fi), which runs `launcher.sh`: it lightens the Kindle, runs
   the app named in `startup-app`, then the home screen (`launcher`), then the app tapped there, and so on. Home in an
