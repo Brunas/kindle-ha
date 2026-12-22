@@ -5,6 +5,9 @@ use crate::config::Light;
 use std::time::Duration;
 
 pub const MAX: u32 = 24;
+/// Driver of the Paperwhite 1 front light. powerd keeps it at its lowest step (a faint glow) when told level 0; only a
+/// write of 0 here turns it fully off.
+pub const SYSFS: &str = "/sys/devices/system/fl_tps6116x/fl_tps6116x0/fl_intensity";
 const DEFAULT_NIGHT_LEVEL: u32 = 4;
 const DEFAULT_NIGHT_SECONDS: u64 = 30;
 

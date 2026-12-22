@@ -37,7 +37,7 @@ use std::process::Command;
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-pub const BUILD: u32 = 9;
+pub const BUILD: u32 = 10;
 const DEFAULT_DIR: &str = "/mnt/us/hadash";
 /// Written on a deliberate exit (X button, or 3 s press): the Paperwhite scripts do not restart the app until the next boot.
 const PAUSE_FILE: &str = "/tmp/kindle-ha-pause";
@@ -169,7 +169,12 @@ fn swipe(s: &State, from: (i32, i32), x: i32, y: i32) -> Option<usize> {
 /// Sets the front light without waiting for powerd.
 fn set_light(level: u32) {
     eprintln!("tiles: light {}", level);
-    std::thread::spawn(move || drop(lipc("flIntensity", Some(&level.to_string()))));
+    std::thread::spawn(move || {
+        drop(lipc("flIntensity", Some(&level.to_string())));
+        if level == 0 {
+            let _ = std::fs::write(light::SYSFS, "0");
+        }
+    });
 }
 
 /// Leaves the light at its day level and Wi-Fi power saving on for the Kindle UI, then exits.
