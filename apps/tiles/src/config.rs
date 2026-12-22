@@ -34,6 +34,10 @@ pub struct Config {
     /// Wi-Fi power saving only on battery: off while on external power, so other devices (SSH) reach the Kindle at
     /// once; its Wi-Fi chip ignores ARP requests while saving power (default false: the Kindle decides).
     pub wifi_power_save_on_battery_only: bool,
+    /// Stops the Kindle's 3G modem daemon (`wand`) while the panel runs and starts it again when the panel leaves
+    /// (default false). Saves about 7 mA of the ~37 mA a Paperwhite 1 draws on battery. Ignored when the Kindle has
+    /// no such daemon.
+    pub stop_3g: bool,
     /// Labels for raw states, used wherever a state is shown as text ("complete" -> "Done").
     pub states: HashMap<String, String>,
     pub pages: Vec<Page>,
@@ -390,6 +394,12 @@ mod tests {
         assert_eq!((c.pages[0].title.as_str(), c.pages[0].sections[0].title.as_str()), ("", "A"));
         assert_eq!((c.pages[1].title.as_str(), c.pages[1].sections[0].tiles[0].name.as_str()), ("P", "p"));
         assert_eq!(c.tiles().count(), 2);
+    }
+
+    #[test]
+    fn stop_3g_defaults_to_off() {
+        assert!(!Config::parse(r#"{"pages": []}"#).unwrap().stop_3g);
+        assert!(Config::parse(r#"{"stop_3g": true, "pages": []}"#).unwrap().stop_3g);
     }
 
     #[test]

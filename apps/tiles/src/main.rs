@@ -23,6 +23,7 @@ mod report;
 mod scroll;
 mod state;
 mod texts;
+mod wan;
 mod wifi;
 
 use clock::epoch;
@@ -37,7 +38,7 @@ use std::process::Command;
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-pub const BUILD: u32 = 10;
+pub const BUILD: u32 = 11;
 const DEFAULT_DIR: &str = "/mnt/us/hadash";
 /// Written on a deliberate exit (X button, or 3 s press): the Paperwhite scripts do not restart the app until the next boot.
 const PAUSE_FILE: &str = "/tmp/kindle-ha-pause";
@@ -185,6 +186,7 @@ fn exit(light: &Option<light::FrontLight>, power_save: &Option<wifi::PowerSave>)
     if power_save.is_some() {
         wifi::set(true);
     }
+    wan::restore();
     std::process::exit(0);
 }
 
@@ -251,6 +253,9 @@ fn main() {
     let power_save = s.cfg.wifi_power_save_on_battery_only.then(wifi::PowerSave::new);
     if let Some(p) = &power_save {
         p.update();
+    }
+    if s.cfg.stop_3g {
+        wan::stop();
     }
     if let Some(r) = report.as_mut() {
         r.battery(s.battery);
