@@ -214,17 +214,7 @@ pub fn nav_hit(pages: usize, x: i32, y: i32) -> Option<Target> {
 
 /// The text, shortened with "…" to fit `max` pixels.
 fn fit(f: &mut Fonts, w: Weight, size: f32, text: &str, max: i32) -> String {
-    if f.width(w, size, text) <= max {
-        return text.to_string();
-    }
-    let mut chars: Vec<char> = text.chars().collect();
-    while chars.pop().is_some() {
-        let t = format!("{}…", chars.iter().collect::<String>().trim_end());
-        if f.width(w, size, &t) <= max {
-            return t;
-        }
-    }
-    String::new()
+    f.fit(w, size, text, max)
 }
 
 pub fn screen(c: &mut Canvas, f: &mut Fonts, s: &State, layouts: &[Layout], build: u32) {
