@@ -111,7 +111,7 @@ pub struct Section {
 pub enum Kind {
     /// Display only.
     Sensor,
-    /// On/off: `<domain>.turn_on` / `turn_off`.
+    /// On/off: `<domain>.turn_on` / `turn_off`. A `climate` entity is on in every mode but "off".
     Toggle,
     /// Runs something: `script.turn_on`, `scene.turn_on`, `button.press`… ("sent" for a few seconds).
     Button,
@@ -133,8 +133,10 @@ pub struct Tile {
     /// Number of grid columns the tile covers (default 1).
     pub span: Option<usize>,
     /// Default: from the domain (light, switch, input_boolean, fan → toggle; script, scene, button,
-    /// input_button → button; lock; vacuum; anything else → sensor).
+    /// input_button → button; lock; vacuum; anything else → sensor). `toggle` also works for `climate`.
     pub kind: Option<Kind>,
+    /// Show the lowest reading of these sensors instead of `entity` (tyre pressures); missing ones are left out.
+    pub lowest_of: Vec<String>,
     /// Show this attribute instead of the state (sensor tiles).
     pub attribute: Option<String>,
     /// Decimals of a numeric value (default: 0 from 100, 1 from 10, else 2, trailing zeros removed).
@@ -144,8 +146,11 @@ pub struct Tile {
     /// Unit shown after the value (default: the entity's `unit_of_measurement`).
     pub unit: Option<String>,
     /// Bottom line: text with `{entity}` placeholders, `{entity:attribute}`, `{entity|decimals}`,
-    /// `{entity|decimals*scale}`.
+    /// `{entity|decimals*scale}`, `{entity|time}` (a timestamp, shown as the local time of day). A part in square
+    /// brackets disappears when one of its values is unavailable: `{sensor.charging}[ until {sensor.full_at|time}]`.
     pub detail: Option<String>,
+    /// Warnings listed under the name while they are active ("trunk open"); none while `entity` is unavailable.
+    pub alerts: Vec<Alert>,
     /// Numeric value below zero: shown without its sign, with this label on the bottom line ("importing").
     pub negative: Option<String>,
     /// Numeric value above zero: this label on the bottom line ("exporting").
@@ -160,7 +165,34 @@ pub struct Tile {
     pub service: Option<String>,
 }
 
+/// A warning, active while one of its entities is in one of its states.
+#[derive(Deserialize, Default, Debug)]
+#[serde(default, deny_unknown_fields)]
+pub struct Alert {
+    pub entities: Vec<String>,
+    pub text: String,
+    /// Raw states that raise the warning (default: "on", "open" and "opening").
+    pub states: Vec<String>,
+}
+
+impl Alert {
+    pub fn raised_by(&self, raw: &str) -> bool {
+        match self.states.is_empty() {
+            true => matches!(raw, "on" | "open" | "opening"),
+            false => self.states.iter().any(|s| s == raw),
+        }
+    }
+}
+
 impl Tile {
+    /// Is a toggle with this raw state on?
+    pub fn is_on(&self, raw: &str) -> bool {
+        match self.domain() {
+            "climate" => raw != "off",
+            _ => raw == "on",
+        }
+    }
+
     pub fn domain(&self) -> &str {
         self.entity.split('.').next().unwrap_or("")
     }
@@ -183,11 +215,36 @@ impl Tile {
 #[derive(Debug, PartialEq)]
 pub enum Part {
     Text(String),
-    Value { entity: String, attribute: Option<String>, decimals: Option<usize>, scale: Option<f64> },
+    Value {
+        entity: String,
+        attribute: Option<String>,
+        decimals: Option<usize>,
+        scale: Option<f64>,
+    },
+    /// Local time of day of a timestamp.
+    Time {
+        entity: String,
+        attribute: Option<String>,
+    },
+    /// Left out when one of its values is missing.
+    Optional(Vec<Part>),
 }
 
 /// "{sensor.a|1} km" -> [Value(sensor.a, decimals 1), Text(" km")].
 pub fn parse_template(t: &str) -> Vec<Part> {
+    let mut parts = vec![];
+    let mut rest = t;
+    while let Some(i) = rest.find('[') {
+        let Some(j) = rest[i..].find(']').map(|j| i + j) else { break };
+        parts.extend(parse_values(&rest[..i]));
+        parts.push(Part::Optional(parse_values(&rest[i + 1..j])));
+        rest = &rest[j + 1..];
+    }
+    parts.extend(parse_values(rest));
+    parts
+}
+
+fn parse_values(t: &str) -> Vec<Part> {
     let mut parts = vec![];
     let mut rest = t;
     while let Some(i) = rest.find('{') {
@@ -197,16 +254,16 @@ pub fn parse_template(t: &str) -> Vec<Part> {
         }
         let inner = &rest[i + 1..j];
         let (spec, format) = inner.split_once('|').unwrap_or((inner, ""));
-        let (decimals, scale) = format.split_once('*').unwrap_or((format, ""));
         let (entity, attribute) = match spec.split_once(':') {
             Some((e, a)) => (e, Some(a.trim().to_string())),
             None => (spec, None),
         };
-        parts.push(Part::Value {
-            entity: entity.trim().to_string(),
-            attribute,
-            decimals: decimals.trim().parse().ok(),
-            scale: scale.trim().parse().ok(),
+        let entity = entity.trim().to_string();
+        parts.push(if format.trim() == "time" {
+            Part::Time { entity, attribute }
+        } else {
+            let (decimals, scale) = format.split_once('*').unwrap_or((format, ""));
+            Part::Value { entity, attribute, decimals: decimals.trim().parse().ok(), scale: scale.trim().parse().ok() }
         });
         rest = &rest[j + 1..];
     }
@@ -214,6 +271,18 @@ pub fn parse_template(t: &str) -> Vec<Part> {
         parts.push(Part::Text(rest.to_string()));
     }
     parts
+}
+
+/// Entities a template needs.
+fn template_entities(parts: Vec<Part>) -> Vec<String> {
+    parts
+        .into_iter()
+        .flat_map(|p| match p {
+            Part::Text(_) => vec![],
+            Part::Value { entity, .. } | Part::Time { entity, .. } => vec![entity],
+            Part::Optional(parts) => template_entities(parts),
+        })
+        .collect()
 }
 
 impl Config {
@@ -272,11 +341,9 @@ impl Config {
         }
         for t in self.tiles() {
             v.push(t.entity.clone());
-            for p in t.detail.as_deref().map(parse_template).unwrap_or_default() {
-                if let Part::Value { entity, .. } = p {
-                    v.push(entity);
-                }
-            }
+            v.extend(t.lowest_of.iter().cloned());
+            v.extend(t.alerts.iter().flat_map(|a| &a.entities).cloned());
+            v.extend(t.detail.as_deref().map(parse_template).map(template_entities).unwrap_or_default());
         }
         v.retain(|e| e.contains('.'));
         v.sort();
@@ -367,5 +434,25 @@ mod tests {
             ]
         );
         assert_eq!(parse_template("no braces {"), vec![Part::Text("no braces {".into())]);
+        assert_eq!(parse_template("[a"), vec![Part::Text("[a".into())]);
+        assert_eq!(
+            parse_template("{sensor.c}[ until {sensor.t|time}] · x"),
+            vec![
+                v("sensor.c", None, None, None),
+                Part::Optional(vec![Part::Text(" until ".into()), Part::Time { entity: "sensor.t".into(), attribute: None }]),
+                Part::Text(" · x".into())
+            ]
+        );
+    }
+
+    #[test]
+    fn every_entity_of_a_tile_is_subscribed() {
+        let c = Config::parse(
+            r#"{"sections": [{"tiles": [
+                {"name": "a", "entity": "switch.a", "detail": "{sensor.b}[ {sensor.c|time}]", "alerts": [{"entities": ["cover.d", "cover.e"], "text": "open"}]},
+                {"name": "t", "lowest_of": ["sensor.f", "sensor.g"]}]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(c.entities(), ["cover.d", "cover.e", "sensor.b", "sensor.c", "sensor.f", "sensor.g", "switch.a"]);
     }
 }

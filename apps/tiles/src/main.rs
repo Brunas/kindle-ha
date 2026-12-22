@@ -37,7 +37,7 @@ use std::process::Command;
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-pub const BUILD: u32 = 7;
+pub const BUILD: u32 = 8;
 const DEFAULT_DIR: &str = "/mnt/us/hadash";
 /// Written on a deliberate exit (X button, or 3 s press): the Paperwhite scripts do not restart the app until the next boot.
 const PAUSE_FILE: &str = "/tmp/kindle-ha-pause";
@@ -107,7 +107,7 @@ fn tap(s: &mut State, ha: &ha::Ha, layouts: &[Layout], k: usize) -> bool {
     let (service, optimistic, confirm) = match kind {
         Kind::Sensor | Kind::Image => return false,
         Kind::Toggle => {
-            let on = raw == "on";
+            let on = tile.is_on(&raw);
             (format!("{}.{}", domain, if on { "turn_off" } else { "turn_on" }), Some(if on { "off" } else { "on" }), false)
         }
         Kind::Button => {
@@ -237,6 +237,10 @@ fn main() {
     if std::env::var("PREVIEW_EXIT").is_ok() {
         s.exit_armed = Some(Instant::now() + Duration::from_secs(3600));
     }
+    // Preview of states the home is not in now: "cover.trunk=open,sensor.car_charging=charging"
+    let preview: std::collections::HashMap<String, String> = std::env::var("PREVIEW_STATES")
+        .map(|v| v.split(',').filter_map(|kv| kv.split_once('=')).map(|(k, v)| (k.into(), v.into())).collect())
+        .unwrap_or_default();
     s.battery = battery();
     s.wifi = wifi::read();
     let power_save = s.cfg.wifi_power_save_on_battery_only.then(wifi::PowerSave::new);
@@ -311,7 +315,7 @@ fn main() {
                 urgent = true;
             }
             Ok(Event::Ha(ha::Message::State(id, state, attrs, _))) => {
-                s.update(&id, state, &attrs);
+                s.update(&id, preview.get(&id).cloned().unwrap_or(state), &attrs);
                 redraw = true;
             }
             Ok(Event::Ha(ha::Message::Forecast(entity, kind, list))) => {

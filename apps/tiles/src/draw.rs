@@ -366,13 +366,20 @@ fn image_tile(c: &mut Canvas, f: &mut Fonts, tile: &Tile, v: &View, r: Rect, img
         let (ax, ay, aw, ah) = image_area(r, tile);
         c.image(ax + (aw - img.w as i32) / 2, ay + (ah - img.h as i32) / 2, img.w, img.h, &img.px);
     }
-    if !v.detail.is_empty() {
-        let d = fit(f, Weight::Regular, 14.0 * k, &v.detail, w - 2 * pad);
+    let detail = if v.alerts.is_empty() { v.detail.clone() } else { v.alerts.join(", ") };
+    if !detail.is_empty() {
+        let d = fit(f, Weight::Regular, 14.0 * k, &detail, w - 2 * pad);
         c.text_center(f, Weight::Regular, 14.0 * k, x + w / 2, y + h - (13.0 * k) as i32, &d, GRAY_TEXT);
     }
 }
 
-/// One tile: name at the top, value (and unit) in the middle, detail at the bottom. Controls are white with a
+/// One warning per line; the last of the `max` lines holds those left.
+fn alert_lines(alerts: &[String], max: usize) -> Vec<String> {
+    let (alone, rest) = alerts.split_at(if alerts.len() > max { max - 1 } else { alerts.len() });
+    alone.iter().cloned().chain((!rest.is_empty()).then(|| rest.join(", "))).collect()
+}
+
+/// One tile: name at the top, warnings below it, value (and unit) in the middle, detail at the bottom. Controls are white with a
 /// black border, readings gray; black when on or active. `pressed` inverts it under the finger. Text grows with
 /// the tile.
 fn tile_box(c: &mut Canvas, f: &mut Fonts, name: &str, v: &View, r: Rect, pressed: bool) {
@@ -413,9 +420,16 @@ fn tile_box(c: &mut Canvas, f: &mut Fonts, name: &str, v: &View, r: Rect, presse
         c.disc(knob_x as f32, (py + ph / 2) as f32, 7.0 * k, main);
     }
     if !v.detail.is_empty() {
-        let ds = 14.0 * k;
+        let mut ds = 14.0 * k;
+        while ds > 12.0 * k && f.width(Weight::Regular, ds, &v.detail) > inner {
+            ds -= 0.5;
+        }
         let d = fit(f, Weight::Regular, ds, &v.detail, inner);
         c.text(f, Weight::Regular, ds, x + pad, y + h - u(13.0), &d, sub);
+    }
+    for (i, line) in alert_lines(&v.alerts, ((h - u(98.0)) / u(18.0)).max(1) as usize).iter().enumerate() {
+        let line = fit(f, Weight::SemiBold, 14.0 * k, line, inner);
+        c.text(f, Weight::SemiBold, 14.0 * k, x + pad, y + u(50.0) + i as i32 * u(18.0), &line, main);
     }
 }
 
@@ -443,6 +457,15 @@ mod tests {
         assert!(last.1 + last.3 <= grid_bottom(1) && last.0 + last.2 <= W - MARGIN);
         assert_eq!(l.hit(last.0 + 5, last.1 + 5), Some(3));
         assert_eq!(l.hit(0, 0), None);
+    }
+
+    #[test]
+    fn warnings_share_the_last_line_when_there_are_too_many() {
+        let a: Vec<String> = ["a", "b", "c"].map(String::from).into();
+        assert_eq!(alert_lines(&a, 3), ["a", "b", "c"]);
+        assert_eq!(alert_lines(&a, 2), ["a", "b, c"]);
+        assert_eq!(alert_lines(&a, 1), ["a, b, c"]);
+        assert!(alert_lines(&[], 1).is_empty());
     }
 
     #[test]

@@ -20,13 +20,24 @@
     },
     {
       "title": "Car",
-      "columns": 3,
+      "columns": 4,
       "tiles": [
         { "name": "", "image": "car.pgm", "span": 2 },
         { "name": "Car", "entity": "sensor.car_battery", "detail": "{sensor.car_range|0} km" },
+        { "name": "Climate", "entity": "climate.car", "kind": "toggle", "detail": "inside {climate.car:current_temperature|1} °C" },
         { "name": "Charging", "entity": "sensor.car_charging", "highlight": ["charging"] },
-        { "name": "Car doors", "entity": "lock.car" },
-        { "name": "Charger", "entity": "switch.car_charger" }
+        {
+          "name": "Car doors", "entity": "lock.car",
+          "alerts": [
+            { "entities": ["cover.car_trunk"], "text": "trunk open" },
+            { "entities": ["binary_sensor.car_window_left", "binary_sensor.car_window_right"], "text": "window open" }
+          ]
+        },
+        { "name": "Charger", "entity": "switch.car_charger", "detail": "{sensor.car_charging}[ until {sensor.car_full_at|time}]" },
+        {
+          "name": "Tyres", "unit": "bar", "decimals": 1,
+          "lowest_of": ["sensor.car_tyre_fl", "sensor.car_tyre_fr", "sensor.car_tyre_rl", "sensor.car_tyre_rr"]
+        }
       ]
     },
     {

@@ -30,6 +30,8 @@ pub struct View {
     pub value: String,
     pub unit: String,
     pub detail: String,
+    /// Active warnings, listed under the name.
+    pub alerts: Vec<String>,
     /// Black tile: on, active, or something to notice.
     pub black: bool,
     /// A control (white bordered tile) rather than a reading (gray tile).
@@ -178,20 +180,39 @@ impl State {
 
     /// Fills a `detail` template; text states use the tile's labels first.
     pub fn template(&self, tile: Option<&Tile>, template: &str) -> String {
-        parse_template(template)
-            .into_iter()
-            .map(|p| match p {
-                Part::Text(s) => s,
-                Part::Value { entity, attribute, decimals, scale } => {
-                    let raw = self.raw(&entity, attribute.as_deref());
-                    match raw.parse::<f64>() {
-                        _ if missing(&raw) => "—".into(),
-                        Ok(v) => self.t.decimal(number(v * scale.unwrap_or(1.0), decimals)),
-                        Err(_) => self.label(tile, &raw),
-                    }
-                }
-            })
-            .collect()
+        parse_template(template).iter().map(|p| self.part(tile, p).unwrap_or_else(|| "—".into())).collect()
+    }
+
+    /// Text of a piece of a template, `None` when its value is missing.
+    fn part(&self, tile: Option<&Tile>, part: &Part) -> Option<String> {
+        let known = |entity: &str, attribute: &Option<String>| Some(self.raw(entity, attribute.as_deref())).filter(|r| !missing(r));
+        match part {
+            Part::Text(s) => Some(s.clone()),
+            Part::Value { entity, attribute, decimals, scale } => {
+                let raw = known(entity, attribute)?;
+                Some(match raw.parse::<f64>() {
+                    Ok(v) => self.t.decimal(number(v * scale.unwrap_or(1.0), *decimals)),
+                    Err(_) => self.label(tile, &raw),
+                })
+            }
+            Part::Time { entity, attribute } => crate::clock::iso_epoch(&known(entity, attribute)?).map(|t| self.time_of(t)),
+            Part::Optional(parts) => Some(parts.iter().map(|p| self.part(tile, p)).collect::<Option<String>>().unwrap_or_default()),
+        }
+    }
+
+    /// Raw state a tile shows: its entity (or attribute), or the lowest of `lowest_of`.
+    fn reading(&self, tile: &Tile) -> String {
+        if tile.lowest_of.is_empty() {
+            return self.raw(&tile.entity, tile.attribute.as_deref());
+        }
+        let values = tile.lowest_of.iter().filter_map(|e| self.raw(e, None).parse::<f64>().ok()).filter(|v| v.is_finite());
+        values.reduce(f64::min).map(|v| v.to_string()).unwrap_or_default()
+    }
+
+    /// Active warnings of a tile ("trunk open", "window open").
+    fn alerts(&self, tile: &Tile) -> Vec<String> {
+        let active = tile.alerts.iter().filter(|a| a.entities.iter().any(|e| a.raised_by(&self.raw(e, None))));
+        active.map(|a| a.text.clone()).collect()
     }
 
     fn active(&self, slot: Option<(usize, Instant)>, k: usize, d: Duration) -> bool {
@@ -209,15 +230,18 @@ impl State {
     /// How tile `tile`, at index `k` of the layout, looks now.
     pub fn view(&self, tile: &Tile, k: usize) -> View {
         let kind = tile.kind();
-        let raw = self.raw(&tile.entity, tile.attribute.as_deref());
+        let raw = self.reading(tile);
+        let alerts = self.alerts(tile);
         let detail = tile.detail.as_deref().map(|d| self.template(Some(tile), d)).unwrap_or_default();
         if kind == Kind::Image {
-            return View { detail, ..Default::default() };
+            return View { detail, alerts, ..Default::default() };
         }
-        let mut v = View { control: kind != Kind::Sensor, detail, ..Default::default() };
+        let mut v = View { control: kind != Kind::Sensor, detail, alerts, ..Default::default() };
         if missing(&raw) && kind != Kind::Button {
             v.value = "—".into();
             v.disabled = true;
+            // A cover without data can read "open" (Tesla integrations after a restart of HA)
+            v.alerts.clear();
             if v.control {
                 v.detail = self.t.unavailable.into();
             }
@@ -240,7 +264,8 @@ impl State {
                         }
                         v.value = self.t.decimal(number(n, tile.decimals));
                         v.unit = tile.unit.clone().unwrap_or_else(|| {
-                            let u = if tile.attribute.is_none() { self.attr(&tile.entity, "unit_of_measurement") } else { None };
+                            let source = tile.lowest_of.first().unwrap_or(&tile.entity);
+                            let u = if tile.attribute.is_none() { self.attr(source, "unit_of_measurement") } else { None };
                             u.and_then(Value::as_str).unwrap_or("").to_string()
                         });
                         if let Some(s) = sign {
@@ -252,8 +277,9 @@ impl State {
                 v.black = tile.highlight.contains(&raw);
             }
             Kind::Toggle => {
-                let on = raw == "on";
-                v.value = self.label(Some(tile), &raw);
+                let on = tile.is_on(&raw);
+                // The mode of a climate entity ("heat_cool") says less than on or off
+                v.value = self.label(Some(tile), if tile.domain() == "climate" && on { "on" } else { &raw });
                 v.black = on;
                 v.switch = Some(on);
             }
@@ -419,6 +445,84 @@ mod tests {
         assert_eq!(s.view(&t, 0).detail, "charging");
         s.update("binary_sensor.kindle_charging", "off".into(), &Value::Null);
         assert_eq!(s.view(&t, 0).detail, "Off");
+    }
+
+    #[test]
+    fn climate_toggles_are_on_in_every_mode() {
+        let mut s = state();
+        let t = Tile { entity: "climate.car".into(), kind: Some(Kind::Toggle), ..Default::default() };
+        for (raw, on, text) in [("off", false, "Off"), ("heat_cool", true, "On"), ("cool", true, "On"), ("on", true, "On")] {
+            s.update("climate.car", raw.into(), &Value::Null);
+            let v = s.view(&t, 0);
+            assert_eq!((v.switch, v.black, v.value.as_str()), (Some(on), on, text));
+        }
+        s.update("climate.car", "unavailable".into(), &Value::Null);
+        assert!(s.view(&t, 0).disabled);
+    }
+
+    #[test]
+    fn optional_parts_need_all_their_values() {
+        let mut s = state();
+        s.offset = 7200;
+        let t = "{sensor.c}[ until {sensor.t|time} · +{sensor.k|1} kWh] · {sensor.x}";
+        s.update("sensor.c", "charging".into(), &Value::Null);
+        s.update("sensor.k", "17.36".into(), &Value::Null);
+        s.update("sensor.t", "unavailable".into(), &Value::Null);
+        assert_eq!(s.template(None, t), format!("{} · —", s.label(None, "charging")));
+        s.update("sensor.t", "2026-12-21T01:34:51+00:00".into(), &Value::Null);
+        assert_eq!(s.template(None, t), format!("{} until 3:34 · +17.4 kWh · —", s.label(None, "charging")));
+    }
+
+    #[test]
+    fn alerts_are_listed_while_active() {
+        let mut s = state();
+        s.cfg = Config::parse(
+            r#"{"sections": [{"tiles": [{"name": "Car", "entity": "switch.sentry", "detail": "{lock.car}", "alerts": [
+                {"entities": ["binary_sensor.door_1", "binary_sensor.door_2"], "text": "door open"},
+                {"entities": ["cover.trunk"], "text": "trunk open"},
+                {"entities": ["sensor.plug"], "states": ["out"], "text": "not plugged in"}]}]}]}"#,
+        )
+        .unwrap();
+        for (e, v) in [("switch.sentry", "off"), ("lock.car", "locked"), ("binary_sensor.door_1", "off"), ("cover.trunk", "unknown")] {
+            s.update(e, v.into(), &Value::Null);
+        }
+        let look = |s: &State| {
+            let v = s.view(tile(s, "Car"), 0);
+            (v.detail, v.alerts.join(", "))
+        };
+        let locked = |alerts: &str| ("Locked".to_string(), alerts.to_string());
+        assert_eq!(look(&s), locked(""));
+        s.update("binary_sensor.door_2", "on".into(), &Value::Null);
+        assert_eq!(look(&s), locked("door open"));
+        s.update("cover.trunk", "open".into(), &Value::Null);
+        s.update("sensor.plug", "out".into(), &Value::Null);
+        assert_eq!(look(&s), locked("door open, trunk open, not plugged in"));
+        s.update("binary_sensor.door_2", "off".into(), &Value::Null);
+        s.update("cover.trunk", "closed".into(), &Value::Null);
+        assert_eq!(look(&s), locked("not plugged in"));
+        // No data for the tile itself: its warnings mean nothing
+        s.update("cover.trunk", "open".into(), &Value::Null);
+        s.update("switch.sentry", "unknown".into(), &Value::Null);
+        assert_eq!(look(&s), ("unavailable".to_string(), String::new()));
+    }
+
+    #[test]
+    fn lowest_of_several_sensors() {
+        let mut s = state();
+        let t = Tile {
+            lowest_of: vec!["sensor.a".into(), "sensor.b".into(), "sensor.c".into()],
+            scale: Some(0.0689476),
+            decimals: Some(1),
+            unit: Some("bar".into()),
+            ..Default::default()
+        };
+        assert_eq!(s.view(&t, 0).value, "—");
+        s.update("sensor.a", "43.8".into(), &json!({"unit_of_measurement": "psi"}));
+        s.update("sensor.b", "unavailable".into(), &Value::Null);
+        s.update("sensor.c", "36.2".into(), &Value::Null);
+        let v = s.view(&t, 0);
+        assert_eq!((v.value.as_str(), v.unit.as_str()), ("2.5", "bar"));
+        assert_eq!(s.view(&Tile { lowest_of: t.lowest_of.clone(), ..Default::default() }, 0).unit, "psi");
     }
 
     #[test]
