@@ -26,6 +26,10 @@ pub struct Config {
     pub columns: Option<usize>,
     /// Seconds without a touch before the panel goes back to the first page (default 60, 0 = never).
     pub home_after_seconds: Option<u64>,
+    /// Automatic scrolling: seconds each page stays before the next one (default 0 = never, minimum 5). A touch
+    /// pauses it until `home_after_seconds` have passed without another; it rests on the first page at night
+    /// (`light.night`).
+    pub auto_scroll_seconds: Option<u64>,
     pub light: Option<Light>,
     /// Wi-Fi power saving only on battery: off while on external power, so other devices (SSH) reach the Kindle at
     /// once; its Wi-Fi chip ignores ARP requests while saving power (default false: the Kindle decides).

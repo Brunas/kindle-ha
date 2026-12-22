@@ -24,7 +24,8 @@ apps/tiles/            generic tile panel, Paperwhite landscape: pages of tiles 
                        config.rs documents every field), ‹ › and swipe, PGM image tiles; app_name = tiles in hadash;
                        with an `mqtt` file, reports the Kindle battery to HA (report.rs, MQTT discovery);
                        forecast pages (forecast.rs), front light timeout and night hours (light.rs), Wi-Fi
-                       icon and power saving only on battery (wifi.rs), X button in the header (leaves the panel)
+                       icon and power saving only on battery (wifi.rs), X button in the header (leaves the panel),
+                       automatic scrolling through the pages and return to the first one (scroll.rs)
 apps/music/            music remote (Kindle Touch): Music Assistant albums here or on speakers, offline albums
   device/              before.sh / after.sh / mixer.sh, run around the app on the Kindle
 apps/intercom/         hold to talk on the Kindle Touch, the message plays on a speaker

@@ -4,6 +4,7 @@
   "outside_temperature": "sensor.outdoor_temperature",
   "feels_like": "sensor.outdoor_feels_like",
   "home_after_seconds": 60,
+  "auto_scroll_seconds": 0,
   "states": { "complete": "Done" },
   "pages": [
     {

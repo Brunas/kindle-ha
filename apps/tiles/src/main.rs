@@ -3,9 +3,9 @@
 //! A header (clock, Wi-Fi signal, Kindle battery, outside temperature, sky), then one or more pages of tiles described in `tiles.json` (see
 //! `tiles.example.json` and `config.rs`): readings, pictures, and controls for lights, switches, scripts, locks and
 //! vacuums. With several pages, a bottom bar has ‹ › buttons; a horizontal swipe also changes page, and the panel
-//! goes back to the first page after `home_after_seconds` without a touch. States arrive live over the HA
-//! WebSocket. A tile inverts as soon as the finger touches it (fast waveform), the command is sent when the finger
-//! lifts, and HA's real state then confirms it.
+//! goes back to the first page after `home_after_seconds` without a touch. With `auto_scroll_seconds` the pages also
+//! turn by themselves (`scroll.rs`). States arrive live over the HA WebSocket. A tile inverts as soon as the finger
+//! touches it (fast waveform), the command is sent when the finger lifts, and HA's real state then confirms it.
 //!
 //! With an `mqtt` file in the app folder, the Kindle also appears in HA as a device with its battery (`report.rs`).
 //!
@@ -20,6 +20,7 @@ mod forecast;
 mod image;
 mod light;
 mod report;
+mod scroll;
 mod state;
 mod texts;
 mod wifi;
@@ -36,7 +37,7 @@ use std::process::Command;
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-pub const BUILD: u32 = 6;
+pub const BUILD: u32 = 7;
 const DEFAULT_DIR: &str = "/mnt/us/hadash";
 /// Written on a deliberate exit (X button, or 3 s press): the Paperwhite scripts do not restart the app until the next boot.
 const PAUSE_FILE: &str = "/tmp/kindle-ha-pause";
@@ -47,7 +48,6 @@ const FLASH_EVERY: Duration = Duration::from_secs(30 * 60);
 /// HA changes are grouped: at most one redraw this often (power sensors change every few seconds, and each
 /// gray refresh takes ~0.7 s during which touches wait). Override with the `refresh_seconds` file.
 const DEFAULT_REFRESH: u64 = 5;
-const DEFAULT_HOME_AFTER: u64 = 60;
 /// A swipe: the finger moves at least this far sideways, clearly more than up or down.
 const SWIPE_MIN: i32 = 120;
 
@@ -206,7 +206,6 @@ fn main() {
     let layouts = Layout::all(&cfg, Some(&dir));
     let refresh =
         Duration::from_secs(setting("REFRESH_SECONDS", &dir, "refresh_seconds").and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_REFRESH));
-    let home_after = Duration::from_secs(cfg.home_after_seconds.unwrap_or(DEFAULT_HOME_AFTER));
 
     let (tx, rx) = channel();
     let (tx_ha, rx_ha) = channel();
@@ -228,9 +227,11 @@ fn main() {
     let mut fonts = Fonts::load();
     let mut canvas = Canvas::new(&screen);
     let mut s = State::new(cfg, t);
-    // Preview of another page; the auto-return still applies
+    let mut scroll = scroll::Scroll::new(s.cfg.home_after_seconds, s.cfg.auto_scroll_seconds, s.cfg.pages.len(), Instant::now());
+    // Preview of another page, as if just chosen by hand: it stays until the auto-return
     if let Some(p) = std::env::var("PREVIEW_PAGE").ok().and_then(|v| v.parse::<usize>().ok()) {
         s.page = p.saturating_sub(1).min(s.cfg.pages.len().saturating_sub(1));
+        scroll.touched(Instant::now());
     }
     // Preview of the X button waiting for its second tap; an hour ahead, so it does not time out during the preview
     if std::env::var("PREVIEW_EXIT").is_ok() {
@@ -281,13 +282,13 @@ fn main() {
         if let Some(when) = s.exit_armed {
             wait = wait.min(state::CONFIRM.saturating_sub(when.elapsed()) + Duration::from_millis(50));
         }
-        if s.page != 0 && !home_after.is_zero() {
-            wait = wait.min(home_after.saturating_sub(last_touch.elapsed()) + Duration::from_millis(50));
-        }
         if fast_until.map(|u| u > now).unwrap_or(false) {
             wait = wait.min(Duration::from_millis(250));
         }
         let night = light.as_ref().map(|l| l.is_night(((epoch() + s.offset).rem_euclid(86_400) / 60) as u32)).unwrap_or(false);
+        if let Some((_, left)) = scroll.next(s.page, now, night) {
+            wait = wait.min(left + Duration::from_millis(50));
+        }
         if let Some(l) = light.as_mut() {
             if let Some(level) = l.set(l.wanted(last_touch.elapsed(), night)) {
                 set_light(level);
@@ -323,6 +324,7 @@ fn main() {
             }
             Ok(Event::Touch(tc)) if tc.down => {
                 last_touch = Instant::now();
+                scroll.touched(last_touch);
                 if light.as_ref().map(|l| l.is_off()).unwrap_or(false) {
                     // Turned on at the top of the loop; this touch does nothing else
                     waking = true;
@@ -337,6 +339,7 @@ fn main() {
             }
             Ok(Event::Touch(tc)) => {
                 last_touch = Instant::now();
+                scroll.touched(last_touch);
                 if std::mem::take(&mut waking) {
                     down_at = None;
                     continue;
@@ -357,6 +360,7 @@ fn main() {
                 if let Some(p) = page {
                     eprintln!("tiles: page {}", p + 1);
                     go_to(&mut s, p);
+                    scroll.turned(Instant::now());
                     // A page change rewrites most of the screen: one GC16 flash, no ghost of the page left
                     show(&mut canvas, &mut fonts, &s, &layouts, true, display::Waveform::Gray);
                     last_flash = Some(Instant::now());
@@ -408,9 +412,12 @@ fn main() {
                     redraw = true;
                     urgent = true;
                 }
-                if s.page != 0 && !home_after.is_zero() && s.pressed.is_none() && last_touch.elapsed() >= home_after {
-                    eprintln!("tiles: back to page 1");
-                    go_to(&mut s, 0);
+                let in_use = s.pressed.is_some() || s.armed.is_some() || s.exit_armed.is_some();
+                let now = Instant::now();
+                if let Some((p, _)) = scroll.next(s.page, now, night).filter(|(_, left)| left.is_zero() && !in_use) {
+                    eprintln!("tiles: page {} (automatic)", p + 1);
+                    go_to(&mut s, p);
+                    scroll.scrolled(now);
                     flash_next = true;
                     redraw = true;
                     urgent = true;
