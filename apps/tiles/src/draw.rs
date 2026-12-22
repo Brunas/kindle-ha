@@ -257,16 +257,19 @@ pub fn screen(c: &mut Canvas, f: &mut Fonts, s: &State, layouts: &[Layout], buil
 fn header(c: &mut Canvas, f: &mut Fonts, s: &State, build: u32) {
     let (time, date) = s.clock();
     let end = c.text(f, Weight::SemiBold, 50.0, MARGIN, 62, &time, BLACK);
-    c.text(f, Weight::Regular, 22.0, end + 18, 62, &date, GRAY_TEXT);
-    if s.connected {
-        c.text(f, Weight::Regular, 14.0, MARGIN, 88, &fill(s.t.footer, &[("build", &build.to_string())]), GRAY_TEXT);
+    // Portrait: the Wi-Fi and battery icons take the room of the date, which goes to the second row
+    if !is_portrait() {
+        c.text(f, Weight::Regular, 22.0, end + 18, 62, &date, GRAY_TEXT);
+    }
+    let left_end = if s.connected {
+        c.text(f, Weight::Regular, 14.0, MARGIN, 88, &fill(s.t.footer, &[("build", &build.to_string())]), GRAY_TEXT)
     } else {
         let msg = match s.disconnected_at {
             Some(t) => fill(s.t.ha_disconnected_since, &[("time", &s.time_of(t))]),
             None => s.t.ha_disconnected.to_string(),
         };
-        c.text(f, Weight::SemiBold, 16.0, MARGIN, 88, &msg, BLACK);
-    }
+        c.text(f, Weight::SemiBold, 16.0, MARGIN, 88, &msg, BLACK)
+    };
     let (outside, sky) = s.weather();
     let exit = exit_rect();
     let edge = exit.0 - 24;
@@ -280,10 +283,14 @@ fn header(c: &mut Canvas, f: &mut Fonts, s: &State, build: u32) {
         right = battery(c, f, right, 62, n, charging) - 22;
     }
     wifi(c, right, 62, s.wifi);
-    if s.is_exit_armed() {
-        c.text_right(f, Weight::SemiBold, 16.0, edge, 88, s.t.exit_confirm, BLACK);
-    } else {
-        c.text_right(f, Weight::Regular, 16.0, edge, 88, &sky, GRAY_TEXT);
+    let (note, weight, ink) =
+        if s.is_exit_armed() { (s.t.exit_confirm, Weight::SemiBold, BLACK) } else { (sky.as_str(), Weight::Regular, GRAY_TEXT) };
+    c.text_right(f, weight, 16.0, edge, 88, note, ink);
+    if is_portrait() {
+        let x = left_end + 16;
+        let room = edge - f.width(weight, 16.0, note) - 16 - x;
+        let date = fit(f, Weight::Regular, 16.0, &date, room);
+        c.text(f, Weight::Regular, 16.0, x, 88, &date, GRAY_TEXT);
     }
     c.rect(MARGIN, HEADER_H, w() - 2 * MARGIN, 2, BLACK);
 }
