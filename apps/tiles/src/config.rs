@@ -1,0 +1,367 @@
+//! What the tile panel shows, read from `tiles.json` in the app folder (see `tiles.example.json`).
+//!
+//! The panel has one or more pages (arrows or a swipe to change page); a page is a grid of sections, each an
+//! optionally titled group of tiles. A tile shows one entity: a reading
+//! (sensor), or a control (toggle, button, lock, vacuum) chosen from the entity's domain unless `kind` says
+//! otherwise. Entity IDs are Home Assistant entity IDs; names and labels are shown as written.
+
+use serde::Deserialize;
+use std::collections::HashMap;
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default, deny_unknown_fields)]
+pub struct Config {
+    /// Sensor whose state is the local date and time without an offset, e.g. `sensor.date_time_iso` of the
+    /// Time & Date integration ("2026-12-21T22:26:00"). The Kindle clock runs in UTC: the local offset is the
+    /// difference, rounded to 15 minutes.
+    pub local_time_sensor: Option<String>,
+    /// Alternative: a sensor holding the local UTC offset in seconds.
+    pub utc_offset_sensor: Option<String>,
+    /// `weather.*` entity: sky condition in the header (and its temperature if `outside_temperature` is not set).
+    pub weather: Option<String>,
+    pub outside_temperature: Option<String>,
+    /// Shown next to the sky when it differs from the outside temperature by 1° or more.
+    pub feels_like: Option<String>,
+    /// Grid columns of every page (default: chosen per page so the tiles fill the screen).
+    pub columns: Option<usize>,
+    /// Seconds without a touch before the panel goes back to the first page (default 60, 0 = never).
+    pub home_after_seconds: Option<u64>,
+    pub light: Option<Light>,
+    /// Wi-Fi power saving only on battery: off while on external power, so other devices (SSH) reach the Kindle at
+    /// once; its Wi-Fi chip ignores ARP requests while saving power (default false: the Kindle decides).
+    pub wifi_power_save_on_battery_only: bool,
+    /// Labels for raw states, used wherever a state is shown as text ("complete" -> "Done").
+    pub states: HashMap<String, String>,
+    pub pages: Vec<Page>,
+    /// Single-page shortcut: the sections of one untitled page, shown before `pages`.
+    pub sections: Vec<Section>,
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default, deny_unknown_fields)]
+pub struct Page {
+    /// Shown in the navigation bar.
+    pub title: String,
+    pub columns: Option<usize>,
+    pub sections: Vec<Section>,
+    /// Shortcut: one untitled section with these tiles, before `sections`.
+    pub tiles: Vec<Tile>,
+    /// `weather.*` entity: the page shows its forecast (next hours, then next days) instead of tiles.
+    pub forecast: Option<String>,
+    /// Hours of the hourly forecast (default 24).
+    pub hours: Option<usize>,
+    /// Days of the daily forecast (default 7).
+    pub days: Option<usize>,
+}
+
+/// Front light (Paperwhite): off after a while without a touch, short and dim at night. The first touch while
+/// it is off only turns it on.
+#[derive(Deserialize, Default, Debug, Clone)]
+#[serde(default, deny_unknown_fields)]
+pub struct Light {
+    /// Level when on, 0–24 (default: the level found at start).
+    pub level: Option<u32>,
+    /// Minutes without a touch before the light goes off (default: never).
+    pub off_after_minutes: Option<u64>,
+    /// Local night hours, "23:00-06:30": the light stays off, a touch turns it on dimly for a short while.
+    pub night: Option<String>,
+    /// Level of the light at night (default 4).
+    pub night_level: Option<u32>,
+    /// Seconds the light stays on after a touch at night (default 30).
+    pub night_seconds: Option<u64>,
+}
+
+impl Light {
+    /// Night hours as minutes of the day: (start, end).
+    pub fn night_minutes(&self) -> Option<(u32, u32)> {
+        let (a, b) = self.night.as_deref()?.split_once('-')?;
+        let m = |s: &str| -> Option<u32> {
+            let (h, mi) = s.trim().split_once(':')?;
+            Some(h.parse::<u32>().ok()? * 60 + mi.parse::<u32>().ok()?)
+        };
+        Some((m(a)?, m(b)?))
+    }
+
+    /// Is `minute` (of the local day) inside the night hours? Night hours may cross midnight.
+    pub fn is_night(&self, minute: u32) -> bool {
+        match self.night_minutes() {
+            Some((a, b)) if a <= b => minute >= a && minute < b,
+            Some((a, b)) => minute >= a || minute < b,
+            None => false,
+        }
+    }
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default, deny_unknown_fields)]
+pub struct Section {
+    /// Shown above the first tile (nothing if empty).
+    pub title: String,
+    /// Continue in the current row when it has columns left, instead of starting a new row.
+    pub same_row: bool,
+    pub tiles: Vec<Tile>,
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    /// Display only.
+    Sensor,
+    /// On/off: `<domain>.turn_on` / `turn_off`.
+    Toggle,
+    /// Runs something: `script.turn_on`, `scene.turn_on`, `button.press`… ("sent" for a few seconds).
+    Button,
+    /// `lock.unlock` (asks for a second tap by default) / `lock.lock`.
+    Lock,
+    /// `vacuum.start` / `vacuum.return_to_base`.
+    Vacuum,
+    /// A picture (`image`), with the name above and the `detail` below; `entity` is optional.
+    Image,
+}
+
+#[derive(Deserialize, Default, Debug)]
+#[serde(default, deny_unknown_fields)]
+pub struct Tile {
+    pub name: String,
+    pub entity: String,
+    /// Binary 8-bit PGM file (relative to the app folder) for image tiles; setting it makes the tile an image.
+    pub image: Option<String>,
+    /// Number of grid columns the tile covers (default 1).
+    pub span: Option<usize>,
+    /// Default: from the domain (light, switch, input_boolean, fan → toggle; script, scene, button,
+    /// input_button → button; lock; vacuum; anything else → sensor).
+    pub kind: Option<Kind>,
+    /// Show this attribute instead of the state (sensor tiles).
+    pub attribute: Option<String>,
+    /// Decimals of a numeric value (default: 0 from 100, 1 from 10, else 2, trailing zeros removed).
+    pub decimals: Option<usize>,
+    /// Multiplies a numeric value (0.18 EUR/kWh × 100 = 18 ct/kWh).
+    pub scale: Option<f64>,
+    /// Unit shown after the value (default: the entity's `unit_of_measurement`).
+    pub unit: Option<String>,
+    /// Bottom line: text with `{entity}` placeholders, `{entity:attribute}`, `{entity|decimals}`,
+    /// `{entity|decimals*scale}`.
+    pub detail: Option<String>,
+    /// Numeric value below zero: shown without its sign, with this label on the bottom line ("importing").
+    pub negative: Option<String>,
+    /// Numeric value above zero: this label on the bottom line ("exporting").
+    pub positive: Option<String>,
+    /// Labels for this tile's raw states (before the global `states`).
+    pub states: HashMap<String, String>,
+    /// Raw states that turn a sensor tile black ("on" for a doorbell person sensor).
+    pub highlight: Vec<String>,
+    /// Ask for a second tap within a few seconds before acting (default: only to unlock a lock).
+    pub confirm: Option<bool>,
+    /// Service to call instead of the default, "domain.service".
+    pub service: Option<String>,
+}
+
+impl Tile {
+    pub fn domain(&self) -> &str {
+        self.entity.split('.').next().unwrap_or("")
+    }
+
+    pub fn kind(&self) -> Kind {
+        if self.kind.is_none() && self.image.is_some() {
+            return Kind::Image;
+        }
+        self.kind.unwrap_or(match self.domain() {
+            "light" | "switch" | "input_boolean" | "fan" => Kind::Toggle,
+            "script" | "scene" | "button" | "input_button" => Kind::Button,
+            "lock" => Kind::Lock,
+            "vacuum" => Kind::Vacuum,
+            _ => Kind::Sensor,
+        })
+    }
+}
+
+/// A piece of a `detail` template.
+#[derive(Debug, PartialEq)]
+pub enum Part {
+    Text(String),
+    Value { entity: String, attribute: Option<String>, decimals: Option<usize>, scale: Option<f64> },
+}
+
+/// "{sensor.a|1} km" -> [Value(sensor.a, decimals 1), Text(" km")].
+pub fn parse_template(t: &str) -> Vec<Part> {
+    let mut parts = vec![];
+    let mut rest = t;
+    while let Some(i) = rest.find('{') {
+        let Some(j) = rest[i..].find('}').map(|j| i + j) else { break };
+        if i > 0 {
+            parts.push(Part::Text(rest[..i].to_string()));
+        }
+        let inner = &rest[i + 1..j];
+        let (spec, format) = inner.split_once('|').unwrap_or((inner, ""));
+        let (decimals, scale) = format.split_once('*').unwrap_or((format, ""));
+        let (entity, attribute) = match spec.split_once(':') {
+            Some((e, a)) => (e, Some(a.trim().to_string())),
+            None => (spec, None),
+        };
+        parts.push(Part::Value {
+            entity: entity.trim().to_string(),
+            attribute,
+            decimals: decimals.trim().parse().ok(),
+            scale: scale.trim().parse().ok(),
+        });
+        rest = &rest[j + 1..];
+    }
+    if !rest.is_empty() {
+        parts.push(Part::Text(rest.to_string()));
+    }
+    parts
+}
+
+impl Config {
+    /// Reads `tiles.json` (or `TILES_CONFIG`); a missing or invalid file is reported and gives an empty panel.
+    pub fn load(dir: &str) -> Config {
+        let path = std::env::var("TILES_CONFIG").unwrap_or_else(|_| format!("{}/tiles.json", dir));
+        match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|s| Config::parse(&s)) {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("tiles: {}: {}", path, e);
+                Config::default()
+            }
+        }
+    }
+
+    /// Parses a config and folds the shortcuts in: top-level `sections` become the first page, a page's `tiles`
+    /// its first section. Afterwards only `pages` and their `sections` hold tiles.
+    pub fn parse(s: &str) -> Result<Config, String> {
+        let mut c: Config = serde_json::from_str(s).map_err(|e| e.to_string())?;
+        if !c.sections.is_empty() {
+            let sections = std::mem::take(&mut c.sections);
+            c.pages.insert(0, Page { sections, ..Default::default() });
+        }
+        for p in &mut c.pages {
+            if !p.tiles.is_empty() {
+                let tiles = std::mem::take(&mut p.tiles);
+                p.sections.insert(0, Section { tiles, ..Default::default() });
+            }
+        }
+        c.pages.retain(|p| p.forecast.is_some() || p.sections.iter().any(|s| !s.tiles.is_empty()));
+        Ok(c)
+    }
+
+    pub fn tiles(&self) -> impl Iterator<Item = &Tile> {
+        self.pages.iter().flat_map(|p| &p.sections).flat_map(|s| &s.tiles)
+    }
+
+    /// Forecasts the pages need: (weather entity, "hourly" | "daily").
+    pub fn forecasts(&self) -> Vec<(String, String)> {
+        let mut v: Vec<(String, String)> = vec![];
+        for e in self.pages.iter().filter_map(|p| p.forecast.clone()) {
+            for kind in ["hourly", "daily"] {
+                v.push((e.clone(), kind.to_string()));
+            }
+        }
+        v.sort();
+        v.dedup();
+        v
+    }
+
+    /// Every entity the panel needs, for the HA subscription.
+    pub fn entities(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.pages.iter().filter_map(|p| p.forecast.clone()).collect();
+        for e in [&self.local_time_sensor, &self.utc_offset_sensor, &self.weather, &self.outside_temperature, &self.feels_like] {
+            v.extend(e.iter().cloned());
+        }
+        for t in self.tiles() {
+            v.push(t.entity.clone());
+            for p in t.detail.as_deref().map(parse_template).unwrap_or_default() {
+                if let Part::Value { entity, .. } = p {
+                    v.push(entity);
+                }
+            }
+        }
+        v.retain(|e| e.contains('.'));
+        v.sort();
+        v.dedup();
+        v
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn example_config_parses() {
+        let c = Config::parse(include_str!("../tiles.example.json")).expect("tiles.example.json must parse");
+        assert!(c.pages.len() > 1);
+        assert!(c.entities().contains(&"sensor.car_range".to_string()));
+    }
+
+    #[test]
+    fn empty_config_is_valid() {
+        let c = Config::parse("{}").unwrap();
+        assert!(c.pages.is_empty() && c.entities().is_empty());
+    }
+
+    #[test]
+    fn shortcuts_become_pages_and_sections() {
+        let c = Config::parse(
+            r#"{"sections": [{"title": "A", "tiles": [{"name": "a", "entity": "sensor.a"}]}],
+                "pages": [{"title": "P", "tiles": [{"name": "p", "entity": "sensor.p"}]}, {"title": "Empty"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(c.pages.len(), 2);
+        assert_eq!((c.pages[0].title.as_str(), c.pages[0].sections[0].title.as_str()), ("", "A"));
+        assert_eq!((c.pages[1].title.as_str(), c.pages[1].sections[0].tiles[0].name.as_str()), ("P", "p"));
+        assert_eq!(c.tiles().count(), 2);
+    }
+
+    #[test]
+    fn forecast_pages_and_light() {
+        let c = Config::parse(
+            r#"{"light": {"off_after_minutes": 5, "night": "23:00-06:30"},
+                "pages": [{"title": "Orai", "forecast": "weather.home"}, {"title": "Orai 2", "forecast": "weather.home"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(c.pages.len(), 2);
+        assert_eq!(
+            c.forecasts(),
+            vec![("weather.home".to_string(), "daily".to_string()), ("weather.home".to_string(), "hourly".to_string())]
+        );
+        assert!(c.entities().contains(&"weather.home".to_string()));
+        let l = c.light.unwrap();
+        assert_eq!(l.night_minutes(), Some((23 * 60, 6 * 60 + 30)));
+        assert!(l.is_night(23 * 60) && l.is_night(2 * 60) && !l.is_night(6 * 60 + 30) && !l.is_night(12 * 60));
+        let day = Light { night: Some("01:00-05:00".into()), ..Default::default() };
+        assert!(day.is_night(60) && !day.is_night(23 * 60));
+        assert!(!Light::default().is_night(0));
+    }
+
+    #[test]
+    fn kind_follows_the_domain() {
+        let t = |e: &str| Tile { entity: e.into(), ..Default::default() };
+        assert_eq!(t("light.desk").kind(), Kind::Toggle);
+        assert_eq!(t("script.leave").kind(), Kind::Button);
+        assert_eq!(t("lock.car").kind(), Kind::Lock);
+        assert_eq!(t("vacuum.robot").kind(), Kind::Vacuum);
+        assert_eq!(t("sensor.power").kind(), Kind::Sensor);
+        assert_eq!(Tile { kind: Some(Kind::Sensor), ..t("switch.x") }.kind(), Kind::Sensor);
+        assert_eq!(Tile { image: Some("car.pgm".into()), ..t("") }.kind(), Kind::Image);
+    }
+
+    #[test]
+    fn templates() {
+        let v = |e: &str, a: Option<&str>, d: Option<usize>, s: Option<f64>| Part::Value {
+            entity: e.into(),
+            attribute: a.map(String::from),
+            decimals: d,
+            scale: s,
+        };
+        assert_eq!(parse_template("{sensor.a|0} km"), vec![v("sensor.a", None, Some(0), None), Part::Text(" km".into())]);
+        assert_eq!(
+            parse_template("next {sensor.p|1*100} · {weather.w:humidity}"),
+            vec![
+                Part::Text("next ".into()),
+                v("sensor.p", None, Some(1), Some(100.0)),
+                Part::Text(" · ".into()),
+                v("weather.w", Some("humidity"), None, None)
+            ]
+        );
+        assert_eq!(parse_template("no braces {"), vec![Part::Text("no braces {".into())]);
+    }
+}

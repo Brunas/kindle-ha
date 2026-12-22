@@ -1,0 +1,49 @@
+{
+  "local_time_sensor": "sensor.date_time_iso",
+  "weather": "weather.home",
+  "outside_temperature": "sensor.outdoor_temperature",
+  "feels_like": "sensor.outdoor_feels_like",
+  "home_after_seconds": 60,
+  "states": { "complete": "Done" },
+  "pages": [
+    {
+      "title": "Energy",
+      "tiles": [
+        { "name": "Solar", "entity": "sensor.solar_power" },
+        { "name": "House", "entity": "sensor.house_power" },
+        { "name": "Grid", "entity": "sensor.grid_power", "negative": "importing", "positive": "exporting" },
+        { "name": "Battery", "entity": "sensor.home_battery", "detail": "+{sensor.battery_charge} / −{sensor.battery_discharge} kW" },
+        { "name": "Price", "entity": "sensor.price", "scale": 100, "unit": "ct/kWh", "decimals": 1, "detail": "next {sensor.price_next|1*100}" },
+        { "name": "Car charger", "entity": "sensor.car_charger_power" }
+      ]
+    },
+    {
+      "title": "Car",
+      "columns": 3,
+      "tiles": [
+        { "name": "", "image": "car.pgm", "span": 2 },
+        { "name": "Car", "entity": "sensor.car_battery", "detail": "{sensor.car_range|0} km" },
+        { "name": "Charging", "entity": "sensor.car_charging", "highlight": ["charging"] },
+        { "name": "Car doors", "entity": "lock.car" },
+        { "name": "Charger", "entity": "switch.car_charger" }
+      ]
+    },
+    {
+      "title": "Home",
+      "tiles": [
+        { "name": "Kettle", "entity": "switch.kettle" },
+        { "name": "Desk lamp", "entity": "light.desk_lamp" },
+        { "name": "Gate", "entity": "switch.gate_opener", "confirm": true },
+        { "name": "Vacuum", "entity": "vacuum.robot" },
+        { "name": "Good night", "entity": "script.good_night" }
+      ]
+    },
+    {
+      "title": "Sensors",
+      "tiles": [
+        { "name": "Living room", "entity": "sensor.living_room_temperature", "detail": "{sensor.living_room_humidity|0} %" },
+        { "name": "Doorbell", "entity": "binary_sensor.doorbell_person", "states": { "on": "Person", "off": "Clear" }, "highlight": ["on"] }
+      ]
+    }
+  ]
+}
