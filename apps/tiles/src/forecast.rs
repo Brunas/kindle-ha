@@ -11,6 +11,8 @@ use serde_json::Value;
 
 pub const DEFAULT_HOURS: usize = 24;
 pub const DEFAULT_DAYS: usize = 7;
+/// Radius of the weather icons, the same in the hourly and daily parts.
+const ICON_R: f32 = 32.0;
 
 /// One forecast entry.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -194,7 +196,7 @@ pub fn draw(c: &mut Canvas, f: &mut Fonts, s: &State, page: &Page, area: Rect) {
         y
     } else {
         // The daily row needs about 210 px: a tall (portrait) page gives the rest to the hourly part
-        y + h - (h * 44 / 100).min(250)
+        y + h - (h * 40 / 100).min(230)
     };
     if !hours.is_empty() {
         hourly(c, f, s, &hours, (x, y, w, split - y));
@@ -214,8 +216,8 @@ fn hourly(c: &mut Canvas, f: &mut Fonts, s: &State, hours: &[&Point], area: Rect
     let cx = |i: usize| x as f32 + step * (i as f32 + 0.5);
     let every = n.div_ceil(8).max(1);
     // rows: time, icon, curve, bars, caption
-    let (time_y, icon_y) = (y + 22, y + 52);
-    let (curve_top, curve_bottom) = (y + 104, y + h - 92);
+    let (time_y, icon_y) = (y + 22, y + 64);
+    let (curve_top, curve_bottom) = (y + 130, y + h - 92);
     let (bars_top, bars_bottom) = (y + h - 76, y + h - 30);
     let temps: Vec<f64> = hours.iter().filter_map(|p| p.temp).collect();
     let (lo, hi) = temps.iter().fold((f64::MAX, f64::MIN), |(a, b), t| (a.min(*t), b.max(*t)));
@@ -251,7 +253,7 @@ fn hourly(c: &mut Canvas, f: &mut Fonts, s: &State, hours: &[&Point], area: Rect
         }
         let local = p.local(s.offset).rem_euclid(86_400);
         c.text_center(f, Weight::Regular, 17.0, cx(i) as i32, time_y, &format!("{:02}:00", local / 3600), GRAY_TEXT);
-        icon(c, cx(i), icon_y as f32, 19.0, &p.condition);
+        icon(c, cx(i), icon_y as f32, ICON_R, &p.condition);
         if let (Some((px, py)), Some(t)) = (pts[i], p.temp) {
             c.disc(px, py, 5.0, BLACK);
             c.text_center(f, Weight::SemiBold, 21.0, px as i32, py as i32 - 12, &degrees(t), BLACK);
@@ -276,7 +278,7 @@ fn daily(c: &mut Canvas, f: &mut Fonts, s: &State, days: &[&Point], area: Rect) 
         let label =
             if day == today { s.t.today.to_string() } else { format!("{} {}", s.t.days_short[day.rem_euclid(7) as usize], civil(day).2) };
         c.text_center(f, Weight::SemiBold, 19.0, cx, y + 22, &label, BLACK);
-        icon(c, cx as f32, (y + 66) as f32, 26.0, &p.condition);
+        icon(c, cx as f32, (y + 66) as f32, ICON_R, &p.condition);
         if let Some(t) = p.temp {
             c.text_center(f, Weight::Regular, 30.0, cx, y + 138, &degrees(t), BLACK);
         }
