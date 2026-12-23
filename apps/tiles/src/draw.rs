@@ -1,7 +1,7 @@
 //! Grid layout and drawing: header (clock, weather), the current page's sections and tiles, and the navigation
 //! bar when there are several pages. Canvas of the Paperwhite: landscape 1024 × 758, or portrait 758 × 1024 (`set_portrait`).
 
-use crate::config::{Config, Icon, Kind, Page, Tile};
+use crate::config::{Config, Kind, Page, Tile};
 use crate::image::Gray;
 use crate::state::{State, Target, View};
 use kindle_ui::canvas::{Canvas, Fonts, Weight, BLACK, GRAY, GRAY_BORDER, GRAY_LIGHT, GRAY_TEXT, WHITE};
@@ -238,7 +238,7 @@ pub fn screen(c: &mut Canvas, f: &mut Fonts, s: &State, layouts: &[Layout], buil
         if tile.kind() == Kind::Image {
             image_tile(c, f, tile, &s.view(tile, k), r, layout.images.get(&k));
         } else {
-            tile_box(c, f, &tile.name, tile.icon, &s.view(tile, k), r, s.pressed == Some(Target::Tile(k)));
+            tile_box(c, f, &tile.name, &s.view(tile, k), r, s.pressed == Some(Target::Tile(k)));
         }
     }
     if s.cfg.pages.len() > 1 {
@@ -426,27 +426,24 @@ fn alert_lines(alerts: &[String], max: usize) -> Vec<String> {
     alone.iter().cloned().chain((!rest.is_empty()).then(|| rest.join(", "))).collect()
 }
 
-/// Icon in a square of side `s` with its top left corner at (x, y).
-fn draw_icon(c: &mut Canvas, icon: Icon, x: i32, y: i32, s: i32, bg: u8, ink: u8) {
-    match icon {
-        Icon::Ac => {
-            let sf = s as f32;
-            let (xf, yf) = (x as f32, y as f32);
-            let t = (sf / 14.0).max(2.0);
-            c.rounded_rect(x, y, s, (sf * 0.42) as i32, (sf * 0.12) as i32, bg, Some((t.round() as i32, ink)));
-            c.line(xf + sf * 0.18, yf + sf * 0.27, xf + sf * 0.82, yf + sf * 0.27, t * 0.8, ink);
-            for k in 0..3 {
-                let ax = xf + sf * (0.22 + 0.28 * k as f32);
-                c.line(ax, yf + sf * 0.58, ax + sf * 0.06, yf + sf * 0.92, t * 0.8, ink);
-            }
-        }
+/// Side of a tile's icon: grows with the text, but leaves room for the name on a narrow tile.
+fn icon_size(w: i32, h: i32) -> i32 {
+    ((34.0 * scale(h)).round() as i32).min(w / 6)
+}
+
+/// Size of a tile's name: up to a quarter smaller when it does not fit in `max` pixels.
+fn name_size(f: &mut Fonts, w: Weight, size: f32, name: &str, max: i32) -> f32 {
+    let mut s = size;
+    while s > size * 0.75 && f.width(w, s, name) > max {
+        s -= 1.0;
     }
+    s
 }
 
 /// One tile: name at the top, warnings below it, value (and unit) in the middle, detail at the bottom. Controls are white with a
 /// black border, readings gray; black when on or active. `pressed` inverts it under the finger. Text grows with
 /// the tile.
-fn tile_box(c: &mut Canvas, f: &mut Fonts, name: &str, icon: Option<Icon>, v: &View, r: Rect, pressed: bool) {
+fn tile_box(c: &mut Canvas, f: &mut Fonts, name: &str, v: &View, r: Rect, pressed: bool) {
     let (x, y, w, h) = r;
     let k = scale(h);
     let u = |v: f32| (v * k).round() as i32;
@@ -460,11 +457,14 @@ fn tile_box(c: &mut Canvas, f: &mut Fonts, name: &str, icon: Option<Icon>, v: &V
     let pad = u(14.0);
     let inner = w - 2 * pad;
     let (nw, ns, nc) = if v.control { (Weight::SemiBold, 19.0 * k, main) } else { (Weight::Regular, 16.0 * k, sub) };
-    let icon_w = u(34.0);
-    let label = fit(f, nw, ns, name, if icon.is_some() { inner - icon_w - u(8.0) } else { inner });
+    let icon_w = icon_size(w, h);
+    let name_w = if v.icon.is_some() { inner - icon_w - u(8.0) } else { inner };
+    let ns = name_size(f, nw, ns, name, name_w);
+    let label = fit(f, nw, ns, name, name_w);
     c.text(f, nw, ns, x + pad, y + u(28.0), &label, nc);
-    if let Some(icon) = icon {
-        draw_icon(c, icon, x + w - pad - icon_w, y + u(11.0), icon_w, bg, main);
+    if let Some(icon) = v.icon {
+        // Centered on the name, and above the first warning
+        icon.draw(c, x + w - pad - icon_w, y + u(22.0) - icon_w / 2, icon_w, bg, main);
     }
 
     let baseline = y + h - u(36.0);
@@ -504,6 +504,7 @@ fn tile_box(c: &mut Canvas, f: &mut Fonts, name: &str, icon: Option<Icon>, v: &V
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::icons::Icon;
 
     #[test]
     fn layout_fills_the_screen_and_keeps_same_row_sections_together() {
@@ -543,6 +544,19 @@ mod tests {
         let ok = Config::parse(&page("ac")).unwrap();
         assert_eq!(ok.tiles().next().unwrap().icon, Some(Icon::Ac));
         assert!(Config::parse(&page("bogus")).is_err());
+    }
+
+    #[test]
+    fn a_name_next_to_an_icon_shrinks_before_it_is_cut() {
+        let mut f = Fonts::load();
+        // a tall and narrow tile, as with four columns and two rows
+        let (w, h) = (238, 275);
+        let k = scale(h);
+        let room = w - 2 * (14.0 * k) as i32 - icon_size(w, h) - (8.0 * k) as i32;
+        let size = name_size(&mut f, Weight::SemiBold, 19.0 * k, "Charging", room);
+        assert!(size < 19.0 * k && size >= 19.0 * k * 0.75 - 1.0);
+        assert_eq!(fit(&mut f, Weight::SemiBold, size, "Charging", room), "Charging");
+        assert_eq!(name_size(&mut f, Weight::SemiBold, 19.0 * k, "Car", room), 19.0 * k);
     }
 
     #[test]

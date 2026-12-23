@@ -26,7 +26,9 @@ apps/tiles/            generic tile panel, Paperwhite landscape or portrait (`or
                        forecast pages (forecast.rs), front light timeout and night hours (light.rs), Wi-Fi
                        icon and power saving only on battery (wifi.rs), X button in the header (leaves the panel),
                        automatic scrolling through the pages and return to the first one (scroll.rs), warnings on a tile
-                       (`alerts`), lowest of several sensors (`lowest_of`), climate entities as toggles, a tile `icon` (`ac`)
+                       (`alerts`), lowest of several sensors (`lowest_of`), climate entities as toggles, tile icons
+                       (icons.rs: `icon` / `icons` of the tile, else the one HA has for the entity)
+  icons/               the embedded icons: names in icons.txt, font built by tools/build-icons.sh
 apps/music/            music remote (Kindle Touch): Music Assistant albums here or on speakers, offline albums
   device/              before.sh / after.sh / mixer.sh, run around the app on the Kindle
 apps/intercom/         hold to talk on the Kindle Touch, the message plays on a speaker
@@ -34,8 +36,8 @@ apps/launcher/         Kindle Touch home screen: one tile per app
 apps/messages/         prototype (mockup only): audio messages between two Kindles
 kindle/paperwhite/     device scripts of the Paperwhite (boot hook, sleep loop, app runner, library start/stop scripts)
 kindle/touch/          device scripts of the Kindle Touch (launcher loop, start, stop, autostart)
-tools/                 install-paperwhite.sh (USB), install-touch.sh (SSH), preview.sh, static/ (FBInk, squeezelite,
-                       amixer/arecord, play-opus builds)
+tools/                 install-paperwhite.sh (USB), install-touch.sh (SSH), preview.sh, build-icons.sh (tile icons),
+                       static/ (FBInk, squeezelite, amixer/arecord, play-opus builds)
 docs/                  eink-display.md (display lessons), kindle-touch.md (hardware notes), kindle-touch-setup.md
 ```
 

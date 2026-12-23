@@ -2,6 +2,7 @@
 
 use crate::clock::{civil, epoch};
 use crate::config::{parse_template, Config, Kind, Part, Tile};
+use crate::icons::{self, Icon};
 use crate::texts::Texts;
 use kindle_ui::i18n::fill;
 use serde_json::Value;
@@ -40,6 +41,7 @@ pub struct View {
     pub disabled: bool,
     /// On/off indicator of toggles.
     pub switch: Option<bool>,
+    pub icon: Option<Icon>,
 }
 
 pub struct State {
@@ -209,6 +211,21 @@ impl State {
         values.reduce(f64::min).map(|v| v.to_string()).unwrap_or_default()
     }
 
+    /// Icon of a tile: from the config (by state, then fixed), else the one HA has for the entity.
+    fn icon(&self, tile: &Tile, raw: &str) -> Option<Icon> {
+        let configured = tile.icons.get(raw).copied().or(tile.icon);
+        let icon = configured.or_else(|| {
+            let source = tile.lowest_of.first().unwrap_or(&tile.entity);
+            let attributes = self.attributes.get(source);
+            // An attribute (the elevation of the sun) is not what the device class describes
+            match tile.attribute {
+                Some(_) => attributes.and_then(|a| a["icon"].as_str()).and_then(Icon::named),
+                None => icons::for_entity(source.split('.').next().unwrap_or(""), raw, attributes),
+            }
+        });
+        icon.filter(|i| *i != Icon::None)
+    }
+
     /// Active warnings of a tile ("trunk open", "window open").
     fn alerts(&self, tile: &Tile) -> Vec<String> {
         let active = tile.alerts.iter().filter(|a| a.entities.iter().any(|e| a.raised_by(&self.raw(e, None))));
@@ -236,7 +253,7 @@ impl State {
         if kind == Kind::Image {
             return View { detail, alerts, ..Default::default() };
         }
-        let mut v = View { control: kind != Kind::Sensor, detail, alerts, ..Default::default() };
+        let mut v = View { control: kind != Kind::Sensor, detail, alerts, icon: self.icon(tile, &raw), ..Default::default() };
         if missing(&raw) && kind != Kind::Button {
             v.value = "—".into();
             v.disabled = true;
@@ -377,6 +394,34 @@ mod tests {
         s.update("sensor.grid_power", "-0.626".into(), &json!({"unit_of_measurement": "kW"}));
         let v = s.view(tile(&s, "Grid"), 0);
         assert_eq!((v.value.as_str(), v.unit.as_str(), v.detail.as_str()), ("0.63", "kW", "importing"));
+    }
+
+    #[test]
+    fn icons_come_from_the_config_then_from_home_assistant() {
+        let mut s = state();
+        let icon = |s: &State, name: &str| s.view(tile(s, name), 0).icon;
+        assert_eq!(icon(&s, "Living room AC"), Some(Icon::Ac));
+        assert_eq!(icon(&s, "Kettle"), Icon::named("kettle"));
+        assert_eq!(icon(&s, "Sun elevation"), None);
+        s.update("sun.sun", "above_horizon".into(), &json!({"icon": "mdi:brightness-5", "elevation": 12}));
+        assert_eq!(icon(&s, "Sun elevation"), Icon::named("brightness-5"));
+        // by state, from the config
+        s.update("binary_sensor.doorbell_person", "on".into(), &Value::Null);
+        assert_eq!(icon(&s, "Doorbell"), Icon::named("account"));
+        s.update("binary_sensor.doorbell_person", "off".into(), &Value::Null);
+        assert_eq!(icon(&s, "Doorbell"), Icon::named("account-off"));
+        // from HA: the battery follows its level
+        s.update("sensor.home_battery", "79".into(), &json!({"device_class": "battery"}));
+        assert_eq!(icon(&s, "Battery"), Icon::named("battery-70"));
+        s.update("sensor.home_battery", "12".into(), &Value::Null);
+        assert_eq!(icon(&s, "Battery"), Icon::named("battery-10"));
+        // several sensors: the icon of the first one
+        s.update("sensor.car_tyre_fl", "2.9".into(), &json!({"icon": "mdi:gauge-full"}));
+        let tyres = Tile { lowest_of: vec!["sensor.car_tyre_fl".into(), "sensor.car_tyre_fr".into()], ..Default::default() };
+        assert_eq!(s.view(&tyres, 0).icon, Icon::named("gauge-full"));
+        // "none" hides what HA has
+        s.update("script.good_night", "off".into(), &Value::Null);
+        assert_eq!(icon(&s, "Good night"), None);
     }
 
     #[test]

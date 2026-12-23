@@ -5,6 +5,7 @@
 //! (sensor), or a control (toggle, button, lock, vacuum) chosen from the entity's domain unless `kind` says
 //! otherwise. Entity IDs are Home Assistant entity IDs; names and labels are shown as written.
 
+use crate::icons::Icon;
 use serde::Deserialize;
 use std::collections::HashMap;
 
@@ -124,14 +125,6 @@ pub struct Section {
     pub tiles: Vec<Tile>,
 }
 
-/// A small picture at the top right of a tile.
-#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
-#[serde(rename_all = "lowercase")]
-pub enum Icon {
-    /// Wall-mounted air conditioner (cooling and heating alike).
-    Ac,
-}
-
 #[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -158,8 +151,12 @@ pub struct Tile {
     pub image: Option<String>,
     /// Number of grid columns the tile covers (default 1).
     pub span: Option<usize>,
-    /// Picture at the top right of the tile, next to the name.
+    /// Icon at the top right of the tile, next to the name: a Material Design Icons name listed in
+    /// `icons/icons.txt` ("washing-machine"), "ac", or "none". Default: the icon Home Assistant has for the entity
+    /// (its own, or that of its device class and state).
     pub icon: Option<Icon>,
+    /// Icons for raw states, before `icon`: `{ "on": "account", "off": "account-off" }`.
+    pub icons: HashMap<String, Icon>,
     /// Default: from the domain (light, switch, input_boolean, fan → toggle; script, scene, button,
     /// input_button → button; lock; vacuum; anything else → sensor). `toggle` also works for `climate`.
     pub kind: Option<Kind>,
