@@ -67,6 +67,8 @@ Everything is described in `tiles.json`: start from [`tiles.example.json`](apps/
 
 - **pages** of tiles, with ‹ › buttons, a swipe or automatic scrolling;
 - **readings** with unit, decimals, scale and a detail line, warnings ("trunk open"), the lowest of several sensors;
+- **icons** from Home Assistant (the entity's own, or the usual one for its type and state, such as the battery level), or
+  chosen per tile from [`icons.txt`](apps/tiles/icons/icons.txt);
 - **controls** for lights, switches, climate, scripts, scenes, locks and vacuums, with an optional second tap to confirm;
 - **forecast pages** (next hours, next days) from a `weather` entity, and **pictures** (8-bit PGM files, copied next to
   `tiles.json` on the Kindle);
@@ -74,14 +76,14 @@ Everything is described in `tiles.json`: start from [`tiles.example.json`](apps/
 - an **X button** (two taps) that brings the Kindle UI back.
 
 <p>
-<img src="docs/images/tiles.png" alt="Tile panel, car page: picture, battery, climate switch, charging, doors with a trunk warning, charger switch, lowest tyre pressure" width="49%">
+<img src="docs/images/tiles.png" alt="Tile panel, car page: picture, tiles with icons for the battery, climate switch, charging, doors with a trunk warning, charger switch, lowest tyre pressure" width="49%">
 <img src="docs/images/tiles-forecast.png" alt="Tile panel, forecast page: hourly temperatures and precipitation, then the next seven days" width="49%">
 </p>
 
 The same pages in portrait:
 
 <p>
-<img src="docs/images/tiles-portrait.png" alt="Tile panel in portrait, car page: picture on top, then two columns of tiles" width="36%">
+<img src="docs/images/tiles-portrait.png" alt="Tile panel in portrait, car page: picture on top, then two columns of tiles with icons" width="36%">
 <img src="docs/images/tiles-forecast-portrait.png" alt="Tile panel in portrait, forecast page: a taller temperature curve, then the next seven days" width="36%">
 </p>
 
@@ -170,6 +172,7 @@ There is no UI framework: the apps draw every rectangle and letter themselves on
 | [fontdue](https://github.com/mooman219/fontdue) | Font rasterizing | MIT / Apache-2.0 / Zlib |
 | [serde_json](https://github.com/serde-rs/json) | Home Assistant messages | MIT / Apache-2.0 |
 | [IBM Plex Sans](https://github.com/IBM/plex) | Typeface, embedded in the binary | SIL OFL 1.1 (`ui/fonts/OFL.txt`) |
+| [Material Design Icons](https://pictogrammers.com/library/mdi/) | Tile icons (a subset, embedded in `tiles`) | Apache-2.0 (`apps/tiles/icons/LICENSE`) |
 
 ## Licence
 

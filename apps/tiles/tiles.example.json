@@ -25,22 +25,22 @@
         {
           "title": "Power",
           "tiles": [
-            { "name": "Solar", "entity": "sensor.solar_power" },
-            { "name": "House", "entity": "sensor.house_power" }
+            { "name": "Solar", "entity": "sensor.solar_power", "icon": "solar-power-variant" },
+            { "name": "House", "entity": "sensor.house_power", "icon": "home-lightning-bolt" }
           ]
         },
         {
           "same_row": true,
           "tiles": [
-            { "name": "Grid", "entity": "sensor.grid_power", "negative": "importing", "positive": "exporting" }
+            { "name": "Grid", "entity": "sensor.grid_power", "icon": "transmission-tower", "negative": "importing", "positive": "exporting" }
           ]
         },
         {
           "title": "Storage and price",
           "tiles": [
             { "name": "Battery", "entity": "sensor.home_battery", "detail": "+{sensor.battery_charge} / −{sensor.battery_discharge} kW" },
-            { "name": "Price", "entity": "sensor.price", "scale": 100, "unit": "ct/kWh", "decimals": 1, "detail": "next {sensor.price_next|1*100}" },
-            { "name": "Car charger", "entity": "sensor.car_charger_power" }
+            { "name": "Price", "entity": "sensor.price", "icon": "cash", "scale": 100, "unit": "ct/kWh", "decimals": 1, "detail": "next {sensor.price_next|1*100}" },
+            { "name": "Car charger", "entity": "sensor.car_charger_power", "icon": "ev-station" }
           ]
         }
       ]
@@ -53,7 +53,7 @@
         { "name": "", "image": "car.pgm", "span": 2 },
         { "name": "Car", "entity": "sensor.car_battery", "detail": "{sensor.car_range|0} km" },
         { "name": "Climate", "entity": "climate.car", "kind": "toggle", "detail": "inside {climate.car:current_temperature|1} °C" },
-        { "name": "Charging", "entity": "sensor.car_charging", "highlight": ["charging"] },
+        { "name": "Charging", "entity": "sensor.car_charging", "icon": "power-plug", "icons": { "charging": "battery-charging" }, "highlight": ["charging"] },
         {
           "name": "Car doors", "entity": "lock.car",
           "alerts": [
@@ -61,9 +61,9 @@
             { "entities": ["binary_sensor.car_window_left", "binary_sensor.car_window_right"], "text": "window open" }
           ]
         },
-        { "name": "Charger", "entity": "switch.car_charger", "detail": "{sensor.car_charging}[ until {sensor.car_full_at|time}]" },
+        { "name": "Charger", "entity": "switch.car_charger", "icon": "ev-station", "detail": "[until {sensor.car_full_at|time}]" },
         {
-          "name": "Tyres", "unit": "bar", "decimals": 1,
+          "name": "Tyres", "icon": "tire", "unit": "bar", "decimals": 1,
           "lowest_of": ["sensor.car_tyre_fl", "sensor.car_tyre_fr", "sensor.car_tyre_rl", "sensor.car_tyre_rr"]
         }
       ]
@@ -71,14 +71,14 @@
     {
       "title": "Home",
       "tiles": [
-        { "name": "Kettle", "entity": "switch.kettle" },
+        { "name": "Kettle", "entity": "switch.kettle", "icon": "kettle" },
         { "name": "Desk lamp", "entity": "light.desk_lamp" },
-        { "name": "Gate", "entity": "switch.gate_opener", "confirm": true },
+        { "name": "Gate", "entity": "switch.gate_opener", "icon": "gate", "confirm": true },
         { "name": "Front door", "entity": "lock.front_door", "confirm": false, "alerts": [{ "entities": ["lock.front_door"], "states": ["unlocked"], "text": "unlocked" }] },
         { "name": "Living room AC", "entity": "climate.living_room", "kind": "toggle", "icon": "ac", "detail": "now {climate.living_room:current_temperature|1} °C" },
         { "name": "Garage", "entity": "cover.garage", "kind": "button", "service": "cover.toggle", "confirm": true },
         { "name": "Vacuum", "entity": "vacuum.robot", "kind": "vacuum" },
-        { "name": "Good night", "entity": "script.good_night", "kind": "button" }
+        { "name": "Good night", "entity": "script.good_night", "kind": "button", "icon": "none" }
       ]
     },
     {
@@ -86,8 +86,8 @@
       "tiles": [
         { "name": "Living room", "entity": "sensor.living_room_temperature", "detail": "{sensor.living_room_humidity|0} %" },
         { "name": "Sun elevation", "entity": "sun.sun", "attribute": "elevation", "unit": "°", "decimals": 0 },
-        { "name": "Doorbell", "entity": "binary_sensor.doorbell_person", "states": { "on": "Person", "off": "Clear" }, "highlight": ["on"] },
-        { "name": "Washer", "entity": "sensor.washer_state", "kind": "sensor" }
+        { "name": "Doorbell", "entity": "binary_sensor.doorbell_person", "states": { "on": "Person", "off": "Clear" }, "icons": { "on": "account", "off": "account-off" }, "highlight": ["on"] },
+        { "name": "Washer", "entity": "sensor.washer_state", "kind": "sensor", "icon": "washing-machine" }
       ]
     },
     {
