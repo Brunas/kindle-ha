@@ -321,6 +321,11 @@ impl State {
         (self.time_of(now), self.t.date(days.rem_euclid(7) as usize, day, month))
     }
 
+    /// Current condition of the header's weather entity ("rainy"), `None` when it is missing.
+    pub fn sky(&self) -> Option<&str> {
+        self.cfg.weather.as_ref().and_then(|w| self.values.get(w)).map(String::as_str).filter(|s| !missing(s))
+    }
+
     /// Header weather: outside temperature ("6.6°"), and sky with the feels-like temperature.
     pub fn weather(&self) -> (Option<String>, String) {
         let num = |e: &Option<String>| e.as_deref().and_then(|e| self.values.get(e)).and_then(|s| s.parse::<f64>().ok());
@@ -328,7 +333,7 @@ impl State {
         let outside = num(&self.cfg.outside_temperature).or_else(|| w.and_then(|w| self.attr(w, "temperature")).and_then(Value::as_f64));
         let degrees = |v: f64| self.t.decimal(format!("{:.1}°", v));
         let mut detail: Vec<String> = vec![];
-        if let Some(sky) = w.and_then(|w| self.values.get(w)).filter(|s| !missing(s)) {
+        if let Some(sky) = self.sky() {
             detail.push(self.label(None, sky));
         }
         if let (Some(f), Some(o)) = (num(&self.cfg.feels_like), outside) {
@@ -393,6 +398,17 @@ mod tests {
         assert!(s.view(tile(&s, "Car doors"), 0).black);
         let v = s.view(tile(&s, "Desk lamp"), 0);
         assert!(v.disabled && v.detail == "unavailable");
+    }
+
+    #[test]
+    fn sky_is_left_out_when_the_weather_is_missing() {
+        let mut s = state();
+        let weather = s.cfg.weather.clone().unwrap();
+        assert_eq!(s.sky(), None);
+        s.update(&weather, "unavailable".into(), &Value::Null);
+        assert_eq!(s.sky(), None);
+        s.update(&weather, "snowy".into(), &Value::Null);
+        assert_eq!((s.sky(), s.weather().1.as_str()), (Some("snowy"), "Snow"));
     }
 
     #[test]

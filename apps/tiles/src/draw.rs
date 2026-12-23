@@ -60,6 +60,8 @@ fn nav_w() -> i32 {
 /// The X button at the right end of the header.
 const EXIT_SIZE: i32 = 76;
 const HEADER_H: i32 = 96;
+/// Radius of the current sky icon in the header.
+const SKY_R: f32 = 26.0;
 /// Tile size the text sizes are designed for; bigger tiles get bigger text.
 const BASE_TILE_H: f32 = 125.0;
 
@@ -267,7 +269,14 @@ fn header(c: &mut Canvas, f: &mut Fonts, s: &State, build: u32) {
     let mut right = edge;
     if let Some(o) = outside {
         c.text_right(f, Weight::Regular, 46.0, right, 62, &o, BLACK);
-        right -= f.width(Weight::Regular, 46.0, &o) + 40;
+        right -= f.width(Weight::Regular, 46.0, &o) + 12;
+    }
+    if let Some(sky) = s.sky() {
+        crate::forecast::icon(c, right as f32 - SKY_R, 44.0, SKY_R, sky);
+        right -= 2 * SKY_R as i32;
+    }
+    if right < edge {
+        right -= 28;
     }
     if let Some((n, charging)) = s.battery {
         right = battery(c, f, right, 62, n, charging) - 22;
