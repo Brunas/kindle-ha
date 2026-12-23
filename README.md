@@ -78,6 +78,13 @@ Everything is described in `tiles.json`: start from [`tiles.example.json`](apps/
 <img src="docs/images/tiles-forecast.png" alt="Tile panel, forecast page: hourly temperatures and precipitation, then the next seven days" width="49%">
 </p>
 
+The same pages in portrait:
+
+<p>
+<img src="docs/images/tiles-portrait.png" alt="Tile panel in portrait, car page: picture on top, then two columns of tiles" width="36%">
+<img src="docs/images/tiles-forecast-portrait.png" alt="Tile panel in portrait, forecast page: a taller temperature curve, then the next seven days" width="36%">
+</p>
+
 **Languages**: `LANG_UI=fr` or `LANG_UI=lt` when installing. The other apps have no Lithuanian texts and show English.
 
 **Kindle battery in Home Assistant** (optional, needs an MQTT broker and the MQTT integration): put a file named `mqtt`
