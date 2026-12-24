@@ -18,7 +18,7 @@ render server, no browser and no polling.
 
 > This repository is a **reference implementation**, written to be read and adapted by AI coding agents (and their
 > humans). Start with [`AGENTS.md`](AGENTS.md): how it works, how to adapt it to another home, and the traps we
-> already fell into. On-screen texts exist in English and French.
+> already fell into. On-screen texts exist in English, French and Lithuanian.
 
 ## What is inside
 

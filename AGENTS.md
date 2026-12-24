@@ -14,7 +14,7 @@ ui/                    crate kindle-ui, shared by every app
   src/display.rs       e-ink output through FBInk: changed area only, waveform choice, flashes, idle() pass, downscale
   src/input.rs         touchscreen (evdev, grabbed) and buttons (Home key, Kindle Touch power button)
   src/ha.rs            Home Assistant WebSocket client: auth, subscribe_entities, call_service, ping, reconnect
-  src/i18n.rs          on-screen language (en, fr) and {placeholder} filling
+  src/i18n.rs          on-screen language (en, fr, lt) and {placeholder} filling
   fonts/               IBM Plex Sans (OFL)
 apps/home/             wall panel, Paperwhite 2 landscape or portrait (`orientation`; also downscaled on a Kindle Touch)
   home.example.json    what the panel shows: rooms, scenes, lock… (config.rs documents every field)
@@ -50,7 +50,7 @@ docker run --rm -v "$PWD":/src -w /src rust:1-alpine sh -c 'apk add -q musl-dev 
 ## 3. Conventions
 
 - **Everything in English** in code, comments and docs. On-screen texts live only in each app's `texts.rs`, one table
-  per language (`Lang::En`, `Lang::Fr`). The language comes from a `lang` file (app folder, else
+  per language (`Lang::En`, `Lang::Fr`, `Lang::Lt`). The language comes from a `lang` file (app folder, else
   `/mnt/us/kindle-ha/lang`) or `LANG_UI`. Add a language in `ui/src/i18n.rs`, then in every `texts.rs`.
 - **Nothing house-specific in code.** Entity IDs and labels of a home go in settings files on the device
   (`home.json`, `outputs`, `speakers`, `albums/list`…), never in `.rs` files. Examples in the repo are fictional.

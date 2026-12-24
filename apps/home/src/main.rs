@@ -30,7 +30,7 @@ use std::process::Command;
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-pub const BUILD: u32 = 24;
+pub const BUILD: u32 = 25;
 const DEFAULT_DIR: &str = "/mnt/us/kindle-ha/apps/home";
 /// Written on a deliberate exit (3 s press): the Paperwhite scripts do not restart the app until the next boot.
 const PAUSE_FILE: &str = "/tmp/kindle-ha-pause";
