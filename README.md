@@ -73,6 +73,8 @@ Everything is described in `tiles.json`: start from [`tiles.example.json`](apps/
 - **forecast pages** (next hours, next days) from a `weather` entity, and **pictures** (8-bit PGM files, copied next to
   `tiles.json` on the Kindle);
 - **front light** that goes off after a while and stays off during night hours;
+- **night rest** (`night_rest`): during those hours, to save the battery, only the clock goes on; the tiles stay as they
+  are, with a "Zzz" in the header, until the panel is touched;
 - an **X button** (two taps) that brings the Kindle UI back.
 
 <p>

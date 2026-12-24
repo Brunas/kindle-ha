@@ -15,6 +15,7 @@
     "night_level": 4,
     "night_seconds": 30
   },
+  "night_rest": true,
   "wifi_power_save_on_battery_only": true,
   "stop_3g": true,
   "states": { "complete": "Done", "unavailable": "n/a" },

@@ -20,6 +20,7 @@ mod forecast;
 mod icons;
 mod image;
 mod light;
+mod night;
 mod report;
 mod scroll;
 mod state;
@@ -34,12 +35,15 @@ use kindle_ui::canvas::{Canvas, Fonts};
 use kindle_ui::screen::{app_dir, setting, Model, Screen};
 use kindle_ui::{display, ha, i18n, input};
 use state::{State, Target};
+use std::collections::HashSet;
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-pub const BUILD: u32 = 15;
+pub const BUILD: u32 = 18;
 const DEFAULT_DIR: &str = "/mnt/us/hadash";
 /// Written on a deliberate exit (X button, or 3 s press): the Paperwhite scripts do not restart the app until the next boot.
 const PAUSE_FILE: &str = "/tmp/kindle-ha-pause";
@@ -50,6 +54,10 @@ const FLASH_EVERY: Duration = Duration::from_secs(30 * 60);
 /// HA changes are grouped: at most one redraw this often (power sensors change every few seconds, and each
 /// gray refresh takes ~0.7 s during which touches wait). Override with the `refresh_seconds` file.
 const DEFAULT_REFRESH: u64 = 5;
+/// Resting at night, a refresh first asks HA for the states: drawn when they are in, or after this long without them.
+const SNAPSHOT_WAIT: Duration = Duration::from_secs(3);
+/// States of one answer arrive together: drawn this long after the last one.
+const SNAPSHOT_CALM: Duration = Duration::from_millis(200);
 /// A swipe: the finger moves at least this far sideways, clearly more than up or down.
 const SWIPE_MIN: i32 = 120;
 
@@ -227,7 +235,8 @@ fn main() {
     input::listen_with_down(tx_touch, screen, setting("TOUCH", &dir, "touch").unwrap_or_default());
     input::home_button(tx_power.clone());
     // Paperwhite 1: the power button is not an input key but `yoshi_button/pbutton_sense`, polled
-    input::power_button(tx_power);
+    let button_poll = Arc::new(AtomicU64::new(night::BUTTON_POLL));
+    input::power_button_every(tx_power, button_poll.clone());
     let t1 = tx.clone();
     std::thread::spawn(move || rx_ha.into_iter().for_each(|m| drop(t1.send(Event::Ha(m)))));
     let t2 = tx.clone();
@@ -247,6 +256,9 @@ fn main() {
     if std::env::var("PREVIEW_EXIT").is_ok() {
         s.exit_armed = Some(Instant::now() + Duration::from_secs(3600));
     }
+    // Preview of the night rest: the "Zzz" in the header
+    let preview_rest = std::env::var("PREVIEW_REST").is_ok();
+    s.resting = preview_rest;
     // Preview of states the home is not in now: "cover.trunk=open,sensor.car_charging=charging"
     let preview: std::collections::HashMap<String, String> = std::env::var("PREVIEW_STATES")
         .map(|v| v.split(',').filter_map(|kv| kv.split_once('=')).map(|(k, v)| (k.into(), v.into())).collect())
@@ -273,13 +285,46 @@ fn main() {
     let mut last_touch = Instant::now();
     // Where the finger went down
     let mut down_at: Option<(i32, i32)> = None;
-    let mut minute = epoch() / 60;
+    let shown: Vec<HashSet<String>> = (0..s.cfg.pages.len()).map(|p| s.cfg.page_entities(p).into_iter().collect()).collect();
+    let saver = night::Night::new(s.cfg.night_rest, s.cfg.night_refresh_minutes, s.cfg.home_after_seconds);
+    let mut was_night = false;
+    // Resting: when to draw what the last snapshot brought
+    let mut draw_at: Option<Instant> = None;
+    // Minute last handled, and when the battery and the Wi-Fi were last read
+    let mut tick = epoch() / 60;
+    let mut last_check = Instant::now();
     let mut light = s.cfg.light.clone().map(|l| light::FrontLight::new(l, lipc("flIntensity", None).parse().ok()));
     // The touch that turned the light on: nothing else happens until the finger lifts
     let mut waking = false;
 
     loop {
         let now = Instant::now();
+        let night = light.as_ref().map(|l| l.is_night(((epoch() + s.offset).rem_euclid(86_400) / 60) as u32)).unwrap_or(false);
+        if was_night && !night && saver.saves() {
+            // The night went by without the regular flashes
+            flash_next = true;
+        }
+        was_night = night;
+        // Not on a page about to be left: its tiles would be the ones that stay
+        let rests = preview_rest || saver.rests(night, last_touch.elapsed()) && scroll.next(s.page, now, night).is_none();
+        if rests != s.resting {
+            s.resting = rests;
+            eprintln!("tiles: {}", if rests { "resting for the night" } else { "live again" });
+            button_poll.store(if rests { night::BUTTON_POLL_RESTING } else { night::BUTTON_POLL }, Ordering::Relaxed);
+            if let Some(r) = &report {
+                r.rest(rests);
+            }
+            if rests {
+                ha.pause(if saver.refreshes() { s.cfg.page_entities(s.page) } else { s.cfg.clock_entities() });
+                redraw = true;
+                urgent = true;
+            } else {
+                ha.resume();
+                // What the rest left behind is caught up at once: checks now, one redraw when HA's states are in
+                tick = -1;
+                draw_at = Some(now + SNAPSHOT_WAIT);
+            }
+        }
         let mut wait = if redraw {
             // Group a burst of changes; and no more than one HA-driven redraw per `refresh`
             let calm = Duration::from_millis(150);
@@ -291,6 +336,12 @@ fn main() {
         } else {
             Duration::from_secs((60 - epoch() % 60) as u64)
         };
+        if tick < 0 {
+            wait = Duration::ZERO;
+        }
+        if let Some(at) = draw_at {
+            wait = wait.min(at.saturating_duration_since(now));
+        }
         for (slot, d) in [(s.armed, state::CONFIRM), (s.sent, state::SENT)] {
             if let Some((_, when)) = slot {
                 wait = wait.min(d.saturating_sub(when.elapsed()) + Duration::from_millis(50));
@@ -302,7 +353,6 @@ fn main() {
         if fast_until.map(|u| u > now).unwrap_or(false) {
             wait = wait.min(Duration::from_millis(250));
         }
-        let night = light.as_ref().map(|l| l.is_night(((epoch() + s.offset).rem_euclid(86_400) / 60) as u32)).unwrap_or(false);
         if let Some((_, left)) = scroll.next(s.page, now, night) {
             wait = wait.min(left + Duration::from_millis(50));
         }
@@ -329,7 +379,11 @@ fn main() {
             }
             Ok(Event::Ha(ha::Message::State(id, state, attrs, _))) => {
                 s.update(&id, preview.get(&id).cloned().unwrap_or(state), &attrs);
-                redraw = true;
+                if s.resting || draw_at.is_some() {
+                    draw_at = Some(Instant::now() + SNAPSHOT_CALM);
+                } else if shown.get(s.page).map(|e| e.contains(&id)).unwrap_or(true) {
+                    redraw = true;
+                }
             }
             Ok(Event::Ha(ha::Message::Forecast(entity, kind, list))) => {
                 let points = forecast::parse(&list);
@@ -439,27 +493,41 @@ fn main() {
                     redraw = true;
                     urgent = true;
                 }
-                if epoch() / 60 != minute {
+                if epoch() / 60 != tick {
                     // New minute: clock, restart request, battery, Wi-Fi signal and power saving, keep the screensaver away
-                    minute = epoch() / 60;
-                    redraw = true;
+                    tick = epoch() / 60;
+                    if s.resting && saver.reads(tick) {
+                        ha.snapshot();
+                        draw_at = Some(Instant::now() + SNAPSHOT_WAIT);
+                    } else if draw_at.is_none() {
+                        redraw = true;
+                    }
                     if Path::new(&format!("{}/restart", dir)).exists() {
                         eprintln!("tiles: restart requested");
                         exit(&light, &power_save);
                     }
-                    s.battery = battery();
-                    s.wifi = wifi::read();
-                    if let Some(p) = &power_save {
-                        p.update();
+                    if saver.checks(s.resting, last_check.elapsed()) {
+                        last_check = Instant::now();
+                        s.battery = battery();
+                        s.wifi = wifi::read();
+                        if let Some(p) = &power_save {
+                            p.update();
+                        }
+                        if let Some(r) = report.as_mut() {
+                            r.battery(s.battery);
+                        }
+                        lipc("preventScreenSaver", Some("1"));
                     }
-                    if let Some(r) = report.as_mut() {
-                        r.battery(s.battery);
-                    }
-                    lipc("preventScreenSaver", Some("1"));
+                }
+                if draw_at.map(|at| at <= Instant::now()).unwrap_or(false) {
+                    draw_at = None;
+                    redraw = true;
+                    urgent = true;
                 }
                 let due = urgent || last_draw.map(|d| d.elapsed() >= refresh).unwrap_or(true);
                 if redraw && due {
-                    let flash = std::mem::take(&mut flash_next) || last_flash.map(|f| f.elapsed() >= FLASH_EVERY).unwrap_or(true);
+                    let flash_every = if night && saver.saves() { Duration::MAX } else { FLASH_EVERY };
+                    let flash = std::mem::take(&mut flash_next) || last_flash.map(|f| f.elapsed() >= flash_every).unwrap_or(true);
                     if flash {
                         last_flash = Some(Instant::now());
                     }

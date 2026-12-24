@@ -56,6 +56,10 @@ pub struct State {
     pub battery: Option<(u32, bool)>,
     /// Wi-Fi signal in dBm, `None` without a link.
     pub wifi: Option<i32>,
+    /// Resting for the night: the tiles no longer follow HA.
+    pub resting: bool,
+    /// When the last state of a tile came (epoch).
+    pub states_at: i64,
     /// When HA was lost (epoch).
     pub disconnected_at: Option<i64>,
     /// Page shown (index in `cfg.pages`).
@@ -103,6 +107,12 @@ pub fn number(v: f64, decimals: Option<usize>) -> String {
     }
 }
 
+/// First value to start after `now` in a list of `[epoch, value]` pairs.
+fn next_value(list: &Value, now: i64) -> Option<f64> {
+    let pairs = list.as_array()?.iter().filter_map(|p| Some((p.get(0)?.as_i64()?, p.get(1)?.as_f64()?)));
+    pairs.filter(|(start, _)| *start > now).min_by_key(|(start, _)| *start).map(|(_, v)| v)
+}
+
 /// "no_power" -> "No power".
 fn prettify(raw: &str) -> String {
     let s = raw.replace('_', " ");
@@ -121,6 +131,8 @@ impl State {
             offset: 0,
             battery: None,
             wifi: None,
+            resting: false,
+            states_at: 0,
             disconnected_at: None,
             page: 0,
             pressed: None,
@@ -133,6 +145,9 @@ impl State {
 
     /// Takes a state from HA: keeps the value, and the clock offset when it comes from the time sensors.
     pub fn update(&mut self, id: &str, state: String, attrs: &Value) {
+        if ![&self.cfg.local_time_sensor, &self.cfg.utc_offset_sensor].iter().any(|e| e.as_deref() == Some(id)) {
+            self.states_at = epoch();
+        }
         if !state.is_empty() {
             if self.cfg.local_time_sensor.as_deref() == Some(id) {
                 if let Some(t) = crate::clock::iso_epoch(&state) {
@@ -196,6 +211,12 @@ impl State {
                     Ok(v) => self.t.decimal(number(v * scale.unwrap_or(1.0), *decimals)),
                     Err(_) => self.label(tile, &raw),
                 })
+            }
+            Part::Next { entity, attribute, decimals, scale } => {
+                // Tiles that stay as they are at night do so as a whole
+                let now = if self.resting { self.states_at } else { epoch() };
+                let v = next_value(self.attr(entity, attribute)?, now)?;
+                Some(self.t.decimal(number(v * scale.unwrap_or(1.0), *decimals)))
             }
             Part::Time { entity, attribute } => crate::clock::iso_epoch(&known(entity, attribute)?).map(|t| self.time_of(t)),
             Part::Optional(parts) => Some(parts.iter().map(|p| self.part(tile, p)).collect::<Option<String>>().unwrap_or_default()),
@@ -519,6 +540,26 @@ mod tests {
         }
         s.update("climate.car", "unavailable".into(), &Value::Null);
         assert!(s.view(&t, 0).disabled);
+    }
+
+    #[test]
+    fn next_value_of_a_list_of_prices() {
+        let list = json!([[900, 0.222], [1800, 0.201], [2700, 0.193]]);
+        assert_eq!([899, 900, 1799, 2699, 2700].map(|t| next_value(&list, t)), [Some(0.222), Some(0.201), Some(0.201), Some(0.193), None]);
+        assert_eq!(next_value(&json!("soon"), 0), None);
+
+        let mut s = state();
+        let t = "[next {sensor.plan:prices|next|1*100}]";
+        assert_eq!(s.template(None, t), "");
+        s.update("sensor.plan", "2 slots".into(), &json!({"prices": [[epoch() - 60, 0.3], [epoch() + 600, 0.2751]]}));
+        assert_eq!(s.template(None, t), "next 27.5");
+        s.states_at = epoch() - 90;
+        assert_eq!(s.template(None, t), "next 27.5");
+        s.resting = true;
+        assert_eq!(s.template(None, t), "next 30.0");
+        s.resting = false;
+        s.update("sensor.plan", "1 slots".into(), &json!({"prices": [[epoch() - 60, 0.3]]}));
+        assert_eq!(s.template(None, t), "");
     }
 
     #[test]

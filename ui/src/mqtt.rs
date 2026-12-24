@@ -4,11 +4,16 @@
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const KEEP_ALIVE: u16 = 60;
-const PING_EVERY: Duration = Duration::from_secs(30);
+/// Fixed when connecting, so it has to cover the slowest pings (`PING_RARELY`). The broker reports a device that
+/// vanished without closing its connection after 1.5 times this delay.
+const KEEP_ALIVE: u16 = 300;
+const PING_EVERY: u64 = 30;
+const PING_RARELY: u64 = 240;
 const RETRY: Duration = Duration::from_secs(30);
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -57,21 +62,30 @@ pub fn parse_settings(text: &str, default_host: &str) -> Settings {
 #[derive(Clone)]
 pub struct Mqtt {
     tx: Sender<(String, String)>,
+    /// Seconds between pings.
+    ping: Arc<AtomicU64>,
 }
 
 impl Mqtt {
     pub fn publish_retained(&self, topic: &str, payload: &str) {
         let _ = self.tx.send((topic.to_string(), payload.to_string()));
     }
+
+    /// Rare pings (every 4 min instead of 30 s), to let the Wi-Fi rest.
+    pub fn rest(&self, on: bool) {
+        self.ping.store(if on { PING_RARELY } else { PING_EVERY }, Ordering::SeqCst);
+    }
 }
 
 /// Connects in the background; `will` (topic, payload) is published by the broker if the connection drops.
 pub fn connect(s: Settings, client_id: String, will: (String, String)) -> Mqtt {
     let (tx, rx) = channel();
+    let ping = Arc::new(AtomicU64::new(PING_EVERY));
+    let every = ping.clone();
     std::thread::spawn(move || {
         let mut retained = BTreeMap::new();
         loop {
-            match session(&s, &client_id, &will, &rx, &mut retained) {
+            match session(&s, &client_id, &will, &rx, &mut retained, &every) {
                 Ok(()) => return, // the app dropped every Mqtt handle
                 Err(e) => eprintln!("mqtt: {}:{}: {}", s.host, s.port, e),
             }
@@ -86,7 +100,7 @@ pub fn connect(s: Settings, client_id: String, will: (String, String)) -> Mqtt {
             }
         }
     });
-    Mqtt { tx }
+    Mqtt { tx, ping }
 }
 
 fn session(
@@ -95,6 +109,7 @@ fn session(
     will: &(String, String),
     rx: &Receiver<(String, String)>,
     retained: &mut BTreeMap<String, String>,
+    ping: &AtomicU64,
 ) -> io::Result<()> {
     let addr = (s.host.as_str(), s.port).to_socket_addrs()?.next().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no address"))?;
     let mut stream = TcpStream::connect_timeout(&addr, TIMEOUT)?;
@@ -116,7 +131,7 @@ fn session(
         stream.write_all(&publish_packet(t, p, true))?;
     }
     loop {
-        match rx.recv_timeout(PING_EVERY) {
+        match rx.recv_timeout(Duration::from_secs(ping.load(Ordering::SeqCst))) {
             Ok((t, p)) => {
                 stream.write_all(&publish_packet(&t, &p, true))?;
                 retained.insert(t, p);
@@ -207,7 +222,12 @@ mod tests {
     fn packets() {
         assert_eq!(publish_packet("a/b", "on", true), [0x31, 7, 0, 3, b'a', b'/', b'b', b'o', b'n']);
         let c = connect_packet("k", &("s".into(), "x".into()), Some("u"), Some("p"));
-        assert_eq!(c, [0x10, 25, 0, 4, b'M', b'Q', b'T', b'T', 4, 0xE6, 0, 60, 0, 1, b'k', 0, 1, b's', 0, 1, b'x', 0, 1, b'u', 0, 1, b'p']);
+        assert_eq!(c, [0x10, 25, 0, 4, b'M', b'Q', b'T', b'T', 4, 0xE6, 1, 44, 0, 1, b'k', 0, 1, b's', 0, 1, b'x', 0, 1, b'u', 0, 1, b'p']);
+    }
+
+    #[test]
+    fn rare_pings_stay_within_the_keep_alive() {
+        assert!(PING_RARELY + TIMEOUT.as_secs() < KEEP_ALIVE as u64);
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! bar when there are several pages. Canvas of the Paperwhite: landscape 1024 × 758, or portrait 758 × 1024 (`set_portrait`).
 
 use crate::config::{Config, Kind, Page, Tile};
+use crate::icons::Icon;
 use crate::image::Gray;
 use crate::state::{State, Target, View};
 use kindle_ui::canvas::{Canvas, Fonts, Weight, BLACK, GRAY, GRAY_BORDER, GRAY_LIGHT, GRAY_TEXT, WHITE};
@@ -62,6 +63,8 @@ const EXIT_SIZE: i32 = 76;
 const HEADER_H: i32 = 96;
 /// Radius of the current sky icon in the header.
 const SKY_R: f32 = 26.0;
+/// Side of the "Zzz" shown while the panel rests at night.
+const REST_SIZE: i32 = 34;
 /// Tile size the text sizes are designed for; bigger tiles get bigger text.
 const BASE_TILE_H: f32 = 125.0;
 
@@ -250,9 +253,7 @@ fn header(c: &mut Canvas, f: &mut Fonts, s: &State, build: u32) {
     let (time, date) = s.clock();
     let end = c.text(f, Weight::SemiBold, 50.0, MARGIN, 62, &time, BLACK);
     // Portrait: the Wi-Fi and battery icons take the room of the date, which goes to the second row
-    if !is_portrait() {
-        c.text(f, Weight::Regular, 22.0, end + 18, 62, &date, GRAY_TEXT);
-    }
+    let end = if is_portrait() { end } else { c.text(f, Weight::Regular, 22.0, end + 18, 62, &date, GRAY_TEXT) };
     let left_end = if s.connected {
         c.text(f, Weight::Regular, 14.0, MARGIN, 88, &fill(s.t.footer, &[("build", &build.to_string())]), GRAY_TEXT)
     } else {
@@ -282,6 +283,13 @@ fn header(c: &mut Canvas, f: &mut Fonts, s: &State, build: u32) {
         right = battery(c, f, right, 62, n, charging) - 22;
     }
     wifi(c, right, 62, s.wifi);
+    if s.resting {
+        // Closer to the date when a long temperature moves the Wi-Fi icon left
+        let x = (end + 16).min(right - 40 - REST_SIZE);
+        if let Some(icon) = Icon::named("sleep") {
+            icon.draw(c, x, 30, REST_SIZE, WHITE, BLACK);
+        }
+    }
     let (note, weight, ink) =
         if s.is_exit_armed() { (s.t.exit_confirm, Weight::SemiBold, BLACK) } else { (sky.as_str(), Weight::Regular, GRAY_TEXT) };
     c.text_right(f, weight, 16.0, edge, 88, note, ink);
@@ -504,7 +512,6 @@ fn tile_box(c: &mut Canvas, f: &mut Fonts, name: &str, v: &View, r: Rect, presse
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::icons::Icon;
 
     #[test]
     fn layout_fills_the_screen_and_keeps_same_row_sections_together() {

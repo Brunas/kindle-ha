@@ -6,7 +6,9 @@
 use std::fs::{self, File};
 use std::io::Read;
 use std::os::unix::io::AsRawFd;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::screen::Screen;
@@ -230,6 +232,11 @@ pub fn home_button(tx: Sender<()>) {
 /// Kindle Touch power button: not a key, but its state can be polled in `pbutton_sense`. One message per press,
 /// polled every 100 ms. `/dev/yoshibutton` is read by powerd: leave it alone.
 pub fn power_button(tx: Sender<()>) {
+    power_button_every(tx, Arc::new(AtomicU64::new(100)));
+}
+
+/// `power_button`, polled every `ms` milliseconds; the app may change it. A press shorter than that can be missed.
+pub fn power_button_every(tx: Sender<()>, ms: Arc<AtomicU64>) {
     std::thread::spawn(move || {
         if fs::metadata(POWER_SENSE).is_err() {
             eprintln!("ui: no readable power button");
@@ -243,7 +250,7 @@ pub fn power_button(tx: Sender<()>) {
                 let _ = tx.send(());
             }
             was_released = released;
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::sleep(Duration::from_millis(ms.load(Ordering::Relaxed)));
         }
     });
 }

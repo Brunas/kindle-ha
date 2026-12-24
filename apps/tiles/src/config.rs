@@ -45,6 +45,13 @@ pub struct Config {
     /// (`light.night`).
     pub auto_scroll_seconds: Option<u64>,
     pub light: Option<Light>,
+    /// Saves power during the night hours (`light.night`): a minute after the last touch, the panel stops listening to
+    /// Home Assistant. The clock goes on, the tiles stay as they are and a "Zzz" in the header says so; battery, Wi-Fi
+    /// and the power button are checked less often. A touch brings the live panel back (default false).
+    pub night_rest: bool,
+    /// With `night_rest`: reads the tiles again every this many minutes (default 0 = not until the panel is touched or
+    /// the night ends).
+    pub night_refresh_minutes: u64,
     /// Wi-Fi power saving only on battery: off while on external power, so other devices (SSH) reach the Kindle at
     /// once; its Wi-Fi chip ignores ARP requests while saving power (default false: the Kindle decides).
     pub wifi_power_save_on_battery_only: bool,
@@ -171,8 +178,9 @@ pub struct Tile {
     /// Unit shown after the value (default: the entity's `unit_of_measurement`).
     pub unit: Option<String>,
     /// Bottom line: text with `{entity}` placeholders, `{entity:attribute}`, `{entity|decimals}`,
-    /// `{entity|decimals*scale}`, `{entity|time}` (a timestamp, shown as the local time of day). A part in square
-    /// brackets disappears when one of its values is unavailable: `{sensor.charging}[ until {sensor.full_at|time}]`.
+    /// `{entity|decimals*scale}`, `{entity|time}` (a timestamp, shown as the local time of day),
+    /// `{entity:attribute|next|decimals*scale}` (an attribute that lists `[epoch, value]` pairs, such as prices: the
+    /// next one). A part in square brackets disappears when one of its values is unavailable: `{sensor.charging}[ until {sensor.full_at|time}]`.
     pub detail: Option<String>,
     /// Warnings listed under the name while they are active ("trunk open"); none while `entity` is unavailable.
     pub alerts: Vec<Alert>,
@@ -246,6 +254,13 @@ pub enum Part {
         decimals: Option<usize>,
         scale: Option<f64>,
     },
+    /// Next value of an attribute that lists `[epoch, value]` pairs, such as prices by quarter of an hour.
+    Next {
+        entity: String,
+        attribute: String,
+        decimals: Option<usize>,
+        scale: Option<f64>,
+    },
     /// Local time of day of a timestamp.
     Time {
         entity: String,
@@ -284,11 +299,21 @@ fn parse_values(t: &str) -> Vec<Part> {
             None => (spec, None),
         };
         let entity = entity.trim().to_string();
-        parts.push(if format.trim() == "time" {
-            Part::Time { entity, attribute }
-        } else {
-            let (decimals, scale) = format.split_once('*').unwrap_or((format, ""));
-            Part::Value { entity, attribute, decimals: decimals.trim().parse().ok(), scale: scale.trim().parse().ok() }
+        let (keyword, number) = format.split_once('|').unwrap_or((format, ""));
+        let numeric = |f: &str| {
+            let (decimals, scale) = f.split_once('*').unwrap_or((f, ""));
+            (decimals.trim().parse().ok(), scale.trim().parse().ok())
+        };
+        parts.push(match (keyword.trim(), attribute) {
+            ("time", attribute) => Part::Time { entity, attribute },
+            ("next", Some(attribute)) => {
+                let (decimals, scale) = numeric(number);
+                Part::Next { entity, attribute, decimals, scale }
+            }
+            (_, attribute) => {
+                let (decimals, scale) = numeric(format);
+                Part::Value { entity, attribute, decimals, scale }
+            }
         });
         rest = &rest[j + 1..];
     }
@@ -304,7 +329,7 @@ fn template_entities(parts: Vec<Part>) -> Vec<String> {
         .into_iter()
         .flat_map(|p| match p {
             Part::Text(_) => vec![],
-            Part::Value { entity, .. } | Part::Time { entity, .. } => vec![entity],
+            Part::Value { entity, .. } | Part::Next { entity, .. } | Part::Time { entity, .. } => vec![entity],
             Part::Optional(parts) => template_entities(parts),
         })
         .collect()
@@ -341,6 +366,7 @@ impl Config {
         Ok(c)
     }
 
+    #[cfg(test)]
     pub fn tiles(&self) -> impl Iterator<Item = &Tile> {
         self.pages.iter().flat_map(|p| &p.sections).flat_map(|s| &s.tiles)
     }
@@ -360,11 +386,25 @@ impl Config {
 
     /// Every entity the panel needs, for the HA subscription.
     pub fn entities(&self) -> Vec<String> {
-        let mut v: Vec<String> = self.pages.iter().filter_map(|p| p.forecast.clone()).collect();
+        self.entities_of(&self.pages)
+    }
+
+    /// Entities shown while page `page` is on the screen: the header's and its own.
+    pub fn page_entities(&self, page: usize) -> Vec<String> {
+        self.entities_of(self.pages.get(page).map(std::slice::from_ref).unwrap_or_default())
+    }
+
+    /// Entities the clock needs.
+    pub fn clock_entities(&self) -> Vec<String> {
+        [&self.local_time_sensor, &self.utc_offset_sensor].into_iter().flatten().cloned().collect()
+    }
+
+    fn entities_of(&self, pages: &[Page]) -> Vec<String> {
+        let mut v: Vec<String> = pages.iter().filter_map(|p| p.forecast.clone()).collect();
         for e in [&self.local_time_sensor, &self.utc_offset_sensor, &self.weather, &self.outside_temperature, &self.feels_like] {
             v.extend(e.iter().cloned());
         }
-        for t in self.tiles() {
+        for t in pages.iter().flat_map(|p| &p.sections).flat_map(|s| &s.tiles) {
             v.push(t.entity.clone());
             v.extend(t.lowest_of.iter().cloned());
             v.extend(t.alerts.iter().flat_map(|a| &a.entities).cloned());
@@ -418,6 +458,21 @@ mod tests {
     fn stop_3g_defaults_to_off() {
         assert!(!Config::parse(r#"{"pages": []}"#).unwrap().stop_3g);
         assert!(Config::parse(r#"{"stop_3g": true, "pages": []}"#).unwrap().stop_3g);
+    }
+
+    #[test]
+    fn a_page_needs_the_header_and_its_own_entities() {
+        let c = Config::parse(
+            r#"{"weather": "weather.home", "pages": [
+                {"title": "A", "tiles": [{"name": "a", "entity": "sensor.a", "detail": "{sensor.b}"}]},
+                {"title": "B", "tiles": [{"name": "c", "entity": "sensor.c"}]}, {"title": "F", "forecast": "weather.other"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(c.page_entities(0), ["sensor.a", "sensor.b", "weather.home"]);
+        assert_eq!(c.page_entities(1), ["sensor.c", "weather.home"]);
+        assert_eq!(c.page_entities(2), ["weather.home", "weather.other"]);
+        assert_eq!(c.page_entities(9), ["weather.home"]);
+        assert_eq!(c.entities(), ["sensor.a", "sensor.b", "sensor.c", "weather.home", "weather.other"]);
     }
 
     #[test]

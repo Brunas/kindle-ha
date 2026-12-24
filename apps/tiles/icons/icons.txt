@@ -67,6 +67,7 @@ script-text F0BC2
 server-network F048D
 shield-car F0F83
 sine-wave F095B
+sleep F04B2
 smoke-detector-variant F180B
 smoke-detector-variant-alert F1930
 sofa F04B9

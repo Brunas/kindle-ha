@@ -77,6 +77,11 @@ pub fn start(dir: &str, build: u32) -> Option<Report> {
 }
 
 impl Report {
+    /// Rare MQTT pings while the panel rests at night.
+    pub fn rest(&self, on: bool) {
+        self.mqtt.rest(on);
+    }
+
     /// Publishes the battery when it changed.
     pub fn battery(&mut self, b: Option<(u32, bool)>) {
         if let Some((level, charging)) = b.filter(|b| Some(*b) != self.last) {
