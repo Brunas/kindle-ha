@@ -62,9 +62,8 @@ docker run --rm -v "$PWD":/src -w /src rust:1-alpine sh -c 'apk add -q musl-dev 
 ## 3. Conventions
 
 - **Everything in English** in code, comments and docs. On-screen texts live only in each app's `texts.rs`, one table
-  per language (`Lang::En`, `Lang::Fr`). The language comes from a `lang` file (app folder, else
-  `/mnt/us/kindle-ha/lang`) or `LANG_UI`. Add a language in `ui/src/i18n.rs`, then in every `texts.rs`
-  (Lithuanian is still missing in `launcher`, `intercom` and `music`: they show English).
+  per language (`Lang::En`, `Lang::Fr`, `Lang::Lt`). The language comes from a `lang` file (app folder, else
+  `/mnt/us/kindle-ha/lang`) or `LANG_UI`. Add a language in `ui/src/i18n.rs`, then in every `texts.rs`.
 - **Nothing house-specific in code.** Entity IDs and labels of a home go in settings files on the device
   (`home.json`, `outputs`, `speakers`, `albums/list`…), never in `.rs` files. Examples in the repo are fictional.
 - **Sizes**: design at Paperwhite 2 size (212 dpi) and pass every size through `screen.u()` / `uf()`, so a button

@@ -2,8 +2,7 @@
 //! module only picks the language and fills placeholders.
 //!
 //! Language: `LANG_UI` env var, else the `lang` file in the app folder, else the `lang` file of the framework
-//! folder (`/mnt/us/kindle-ha`), else English. Values: `en`, `fr`, `lt` (Lithuanian: `home` and `tiles`, the
-//! other apps fall back to English).
+//! folder (`/mnt/us/kindle-ha`), else English. Values: `en`, `fr`, `lt` (Lithuanian).
 //! To add a language: add a variant here, then a table in each app's `texts.rs`.
 
 #[derive(Clone, Copy, Debug, PartialEq)]
