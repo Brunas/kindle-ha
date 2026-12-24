@@ -9,7 +9,7 @@ use std::net::{Shutdown, TcpStream};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// App folder on the device (where `ha_host` lives), set by `connect`.
 static APP_DIR: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -40,6 +40,9 @@ pub enum Message {
 /// Seconds between checks of the connection.
 const CHECK: u64 = 30;
 
+/// Longest wait between two requests of a refused forecast.
+const RETRY_MAX: Duration = Duration::from_secs(600);
+
 /// What the panel listens to, and the subscriptions open on the current connection.
 struct Subscriptions {
     entities: Vec<String>,
@@ -49,6 +52,16 @@ struct Subscriptions {
     open: Vec<u64>,
     /// Subscription id -> (entity, forecast type)
     forecast_ids: HashMap<u64, (String, String)>,
+    refused: Refused,
+}
+
+/// Forecasts HA refused, to ask again: right after a restart, HA accepts connections before its weather entities exist.
+#[derive(Default)]
+struct Refused {
+    forecasts: Vec<(String, String)>,
+    /// Not before this instant (None = at the next check), then twice as long each time.
+    after: Option<Instant>,
+    wait: Duration,
 }
 
 /// Shared sender: the reader thread only reads, every write goes through here.
@@ -77,6 +90,7 @@ impl Ha {
         let mut s = self.subscriptions.lock().unwrap();
         s.paused = Some(entities);
         s.forecast_ids.clear();
+        s.refused = Refused::default();
         for id in std::mem::take(&mut s.open) {
             let _ = self.send(json!({"type": "unsubscribe_events", "subscription": id}));
         }
@@ -111,12 +125,38 @@ impl Ha {
 
     fn subscribe(&self, s: &mut Subscriptions) -> io::Result<()> {
         s.open.push(self.send(json!({"type": "subscribe_entities", "entity_ids": s.entities}))?);
-        for (entity, kind) in s.forecasts.clone() {
+        self.subscribe_forecasts(s, s.forecasts.clone())
+    }
+
+    fn subscribe_forecasts(&self, s: &mut Subscriptions, forecasts: Vec<(String, String)>) -> io::Result<()> {
+        for (entity, kind) in forecasts {
             let id = self.send(json!({"type": "weather/subscribe_forecast", "entity_id": entity, "forecast_type": kind}))?;
             s.open.push(id);
             s.forecast_ids.insert(id, (entity, kind));
         }
         Ok(())
+    }
+
+    /// HA refused command `id`: a forecast is asked again later (`retry`).
+    fn refused(&self, id: Option<u64>) {
+        let mut s = self.subscriptions.lock().unwrap();
+        if let Some((id, forecast)) = id.and_then(|id| s.forecast_ids.remove(&id).map(|f| (id, f))) {
+            s.open.retain(|o| *o != id);
+            s.refused.forecasts.push(forecast);
+        }
+    }
+
+    /// Asks again for the forecasts HA refused, less and less often.
+    fn retry(&self) {
+        let mut s = self.subscriptions.lock().unwrap();
+        if s.refused.forecasts.is_empty() || s.refused.after.is_some_and(|t| Instant::now() < t) {
+            return;
+        }
+        s.refused.wait = (s.refused.wait * 2).clamp(Duration::from_secs(CHECK), RETRY_MAX);
+        s.refused.after = Some(Instant::now() + s.refused.wait);
+        let forecasts = std::mem::take(&mut s.refused.forecasts);
+        // A failure means that the connection is lost: the next one asks for everything
+        let _ = self.subscribe_forecasts(&mut s, forecasts);
     }
 
     /// First requests of a new connection.
@@ -134,6 +174,7 @@ impl Ha {
         let mut s = self.subscriptions.lock().unwrap();
         s.open.clear();
         s.forecast_ids.clear();
+        s.refused = Refused::default();
     }
 
     /// Seconds of silence before a ping, and before the connection is given up. Paused: rarer, HA's own pings (every
@@ -262,6 +303,7 @@ fn session(token: &str, tx: &Sender<Message>, ha: &Ha, last: &AtomicU64) -> io::
         };
         if m["type"] == "result" && m["success"] == false {
             eprintln!("ui: HA command {} failed: {}", m["id"], m["error"]["message"]);
+            ha.refused(m["id"].as_u64());
         }
         if m["type"] != "event" {
             continue;
@@ -300,7 +342,7 @@ pub fn connect(app_dir: &str, token: String, entities: Vec<String>, tx: Sender<M
 }
 
 /// `connect`, plus weather forecasts: (weather entity, "daily" | "hourly" | "twice_daily"), delivered as
-/// `Message::Forecast` at once and whenever HA updates them.
+/// `Message::Forecast` at once and whenever HA updates them. A forecast HA refuses is asked again.
 pub fn connect_with_forecasts(
     app_dir: &str,
     token: String,
@@ -309,7 +351,8 @@ pub fn connect_with_forecasts(
     tx: Sender<Message>,
 ) -> Ha {
     let _ = APP_DIR.set(app_dir.to_string());
-    let subscriptions = Subscriptions { entities, forecasts, paused: None, open: vec![], forecast_ids: HashMap::new() };
+    let subscriptions =
+        Subscriptions { entities, forecasts, paused: None, open: vec![], forecast_ids: HashMap::new(), refused: Refused::default() };
     let ha = Ha { stream: Arc::new(Mutex::new(None)), id: Arc::new(AtomicU64::new(1)), subscriptions: Arc::new(Mutex::new(subscriptions)) };
     let last = Arc::new(AtomicU64::new(now()));
 
@@ -326,6 +369,7 @@ pub fn connect_with_forecasts(
         } else if silence >= ping_after {
             let _ = h.send(json!({"type": "ping"}));
         }
+        h.retry();
     });
 
     let h = ha.clone();
@@ -386,7 +430,7 @@ mod tests {
     }
 
     #[test]
-    fn pausing_replaces_live_updates_by_single_reads() {
+    fn refused_forecasts_are_asked_again_and_pausing_leaves_single_reads() {
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
         std::env::set_var("HA_HOST", server.local_addr().unwrap().to_string());
         let (tx, rx) = channel();
@@ -397,6 +441,27 @@ mod tests {
         assert_eq!((&states["type"], &states["entity_ids"]), (&json!("subscribe_entities"), &json!(["sensor.a", "sensor.b"])));
         assert_eq!(forecast["type"], "weather/subscribe_forecast");
         assert!(matches!(rx.recv().unwrap(), Message::Connected(true)));
+
+        // HA has just restarted: its weather entity does not exist yet
+        let refuse = |f: &mut TcpStream, id: &Value| {
+            reply(f, json!({"id": id, "type": "result", "success": false, "error": {"message": "not found"}}));
+            while ha.subscriptions.lock().unwrap().refused.forecasts.is_empty() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        refuse(&mut f, &forecast["id"]);
+        ha.retry();
+        let again = receive(&mut f);
+        assert_eq!((&again["type"], &again["entity_id"]), (&json!("weather/subscribe_forecast"), &json!("weather.home")));
+        // Refused again: not before the wait is over, and longer the next time
+        refuse(&mut f, &again["id"]);
+        ha.retry();
+        assert_eq!(ha.subscriptions.lock().unwrap().refused.forecasts.len(), 1);
+        ha.subscriptions.lock().unwrap().refused.after = Some(Instant::now());
+        ha.retry();
+        let forecast = receive(&mut f);
+        assert_eq!(forecast["type"], "weather/subscribe_forecast");
+        assert_eq!(ha.subscriptions.lock().unwrap().refused.wait, Duration::from_secs(2 * CHECK));
         reply(&mut f, json!({"id": forecast["id"], "type": "event", "event": {"forecast": [1]}}));
         assert!(matches!(rx.recv().unwrap(), Message::Forecast(e, k, _) if e == "weather.home" && k == "daily"));
 
