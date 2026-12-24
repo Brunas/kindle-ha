@@ -157,7 +157,9 @@ pub fn page(c: &mut Canvas, f: &mut Fonts, m: &Layout, app: &App) {
         c.text_center(f, Weight::SemiBold, s.uf(18.0), rx + rw / 2, ry + rh / 2 + s.u(7), t.back, if pressed { WHITE } else { BLACK });
     }
     if !app.connected && !offline {
-        w::notice(c, f, s, t.ha_disconnected);
+        // Left of the "Albums" button when there is one
+        let right = if app.albums.len() > 1 { m.back().0 - m.gap } else { m.right };
+        c.text_right(f, Weight::Regular, s.uf(16.0), right, s.u(54), t.ha_disconnected, BLACK);
     }
 
     // One band: what plays, otherwise a gray band
