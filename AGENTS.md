@@ -123,6 +123,9 @@ docker run --rm -v "$PWD":/src -w /src rust:1-alpine sh -c 'apk add -q musl-dev 
   and keeps the output busy (squeezelite then logs "Resource busy"); the microphone's voice is on one channel only,
   not always the same; headphones need one write to the codec's diagnostic node after each stream start.
 - **macOS** copies `._*` files onto the Kindle volume: `tools/install-paperwhite.sh` cleans them with `dot_clean`.
+- **Paperwhite 1 Wi-Fi power saving ignores ARP requests**: SSH from a computer fails ("Host is down") until the
+  Kindle has talked to it. On battery, retry several times or use USB; `/usr/sbin/iwconfig wlan0 power off` on the
+  Kindle turns the power saving off, which uses more battery.
 - **Charge-only micro-USB cables** exist. A Kindle dead for years: charge it a while, then hold power 40 s.
 
 ## 6. Bring-up for a new home
