@@ -7,7 +7,7 @@
 #       HOME_PREVIEW_PATIO=<minutes>, HOME_PREVIEW_AWAY=<hours>, HOME_PREVIEW_PEAK=<hours>: see apps/home/src/main.rs)
 #   HA_HOST=192.168.1.10:8123 HA_TOKEN=xxxx TILES_CONFIG_FILE=tiles.json tools/preview.sh tiles [PREVIEW_PAGE=2]   (live, 12 s)
 #       PREVIEW_STATES=cover.trunk=open,sensor.charging=charging replaces live states (no spaces)
-# Useful variables: LANG_UI=fr|en, KINDLE_SCREEN=touch (downscale the home panel as on a Kindle Touch).
+# Useful variables: LANG_UI=fr|lt|en, KINDLE_SCREEN=touch (downscale the home panel as on a Kindle Touch).
 # Output: preview-<app>.png at the repository root (portrait, as sent to the panel).
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd)

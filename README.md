@@ -18,7 +18,7 @@ render server, no browser and no polling.
 
 > This repository is a **reference implementation**, written to be read and adapted by AI coding agents (and their
 > humans). Start with [`AGENTS.md`](AGENTS.md): how it works, how to adapt it to another home, and the traps we
-> already fell into. On-screen texts exist in English and French, plus Lithuanian for the tile panel.
+> already fell into. On-screen texts exist in English and French, plus Lithuanian for the home and tile panels.
 
 ## What is inside
 
@@ -89,7 +89,7 @@ The same pages in portrait:
 <img src="docs/images/tiles-forecast-portrait.png" alt="Tile panel in portrait, forecast page: a taller temperature curve, then the next seven days" width="36%">
 </p>
 
-**Languages**: `LANG_UI=fr` or `LANG_UI=lt` when installing. The other apps have no Lithuanian texts and show English.
+**Languages**: `LANG_UI=fr` or `LANG_UI=lt` when installing. The home panel has Lithuanian too; the other apps show English instead.
 
 **Kindle battery in Home Assistant** (optional, needs an MQTT broker and the MQTT integration): put a file named `mqtt`
 in the Kindle's `hadash` folder. The Kindle then appears as a device with its battery level and charging state. The

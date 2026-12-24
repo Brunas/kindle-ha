@@ -923,4 +923,70 @@ mod tests {
         let (m, p) = plus_minus_rects();
         assert!(m.0 + m.2 < p.0);
     }
+
+    /// These texts are drawn without being shortened: a translation that is too long runs out of its tile.
+    #[test]
+    fn texts_fit_in_their_tiles_in_every_language() {
+        use kindle_ui::i18n::Lang;
+        let mut f = Fonts::load();
+        let mut too_long = vec![];
+        for lang in [Lang::En, Lang::Fr, Lang::Lt] {
+            let t = crate::texts::texts(lang);
+            for portrait in [false, true] {
+                set_portrait(portrait);
+                let mut check = |weight, size, room: i32, text: &str| {
+                    let w = f.width(weight, size, text);
+                    if w > room {
+                        too_long.push(format!("{lang:?} portrait={portrait}: {text:?} {w} > {room}"));
+                    }
+                };
+                let action = w_tile() - 58 - 6;
+                for title in [t.bright, t.dim, t.coffee, t.door, t.away, t.leaving, &format!("{}  ›", t.fireplace)] {
+                    check(Weight::SemiBold, 20.0, action, title);
+                }
+                let minutes = |s| fill(s, &[("m", "15")]);
+                for detail in [
+                    t.tap_off,
+                    t.bright_detail,
+                    t.dim_detail,
+                    &minutes(t.coffee_heating),
+                    &minutes(t.coffee_ready),
+                    t.coffee_on,
+                    t.tap_on,
+                    t.windows_and_blinds,
+                    t.fire_lit,
+                    t.hourly_weather,
+                    &minutes(t.door_open_left),
+                    &minutes(t.door_tap_open),
+                    t.unlocked,
+                    t.locking,
+                    t.unlocking,
+                    t.jammed,
+                    t.lock_unreachable,
+                    t.tap_back,
+                    t.tap_away,
+                ] {
+                    check(Weight::Regular, 14.0, action, detail);
+                }
+                let set = fill(t.set_to, &[("v", "21.5")]);
+                let back = fill(t.back_to, &[("t", "18"), ("m", "45")]);
+                let outside = format!("{} · {}", fill(t.feels, &[("t", "−12°")]), fill(t.tonight_lower, &[("t", "−15°")]));
+                for bottom in [format!("{set}{}", t.air_out), format!("{set}{}", t.air_so_so), format!("{set}{back}"), outside] {
+                    check(Weight::Regular, 14.0, w_tile() - 16 - 6, &bottom);
+                }
+                for cta in [t.i_lit_a_fire, t.bin_out, t.see] {
+                    check(Weight::SemiBold, 18.0, W_CTA - 20 - 6, cta);
+                }
+                for button in [t.fire_lit_button, &fill(t.lit_at, &[("time", &t.time(20, 30))])] {
+                    check(Weight::SemiBold, 20.0, W_FIRE_BUTTON - 56 - 6, button);
+                }
+                check(Weight::Regular, 14.0, W_FIRE_BUTTON - 56 - 6, t.tap_cancel);
+                check(Weight::SemiBold, 56.0, width() - 2 * MARGIN, t.patio_open);
+                check(Weight::Regular, 24.0, width() - 2 * MARGIN, t.alert_close);
+                check(Weight::Regular, if portrait { 15.0 } else { 18.0 }, (right() - MARGIN) / 12, &t.hour(23));
+            }
+        }
+        set_portrait(false);
+        assert!(too_long.is_empty(), "{}", too_long.join("\n"));
+    }
 }
