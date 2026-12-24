@@ -23,7 +23,7 @@ apps/home/             wall panel, Paperwhite 2 landscape or portrait (`orientat
 apps/tiles/            generic tile panel, Paperwhite landscape or portrait (`orientation`): pages of tiles from tiles.json (tiles.example.json,
                        config.rs documents every field), ‹ › and swipe, PGM image tiles; app_name = tiles in hadash;
                        with an `mqtt` file, reports the Kindle battery to HA (report.rs, MQTT discovery);
-                       forecast pages (forecast.rs), front light timeout and night hours (light.rs), rest at night to save
+                       forecast pages (forecast.rs) with weather warnings (warnings.rs), front light timeout and night hours (light.rs), rest at night to save
                        the battery (night.rs, `ha.pause()` / `snapshot()` / `resume()`), Wi-Fi
                        icon and power saving only on battery (wifi.rs), X button in the header (leaves the panel),
                        automatic scrolling through the pages and return to the first one (scroll.rs), warnings on a tile

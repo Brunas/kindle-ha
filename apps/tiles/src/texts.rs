@@ -14,6 +14,9 @@ pub struct Texts {
     pub forecast_waiting: &'static str,
     pub precip_total: &'static str,
     pub no_precip: &'static str,
+    /// When a weather warning starts and ends.
+    pub from: &'static str,
+    pub until: &'static str,
     pub unavailable: &'static str,
     pub tap_again: &'static str,
     /// Shown beside the X button after its first tap.
@@ -42,6 +45,15 @@ impl Texts {
         self.states.iter().find(|(k, _)| *k == raw).map(|(_, v)| *v)
     }
 
+    /// Short name of a day (days since 1970) inside a text: "Fri", "ven.", "penkt.".
+    pub fn day_inline(&self, day: i64) -> String {
+        let name = self.days_short[day.rem_euclid(7) as usize];
+        match self.lang {
+            Lang::Lt => name.to_lowercase(),
+            Lang::En | Lang::Fr => name.to_string(),
+        }
+    }
+
     /// "Monday 21 December" / "Lundi 21 décembre" / "Pirmadienis, gruodžio 21 d.".
     pub fn date(&self, weekday: usize, day: u32, month: u32) -> String {
         let (w, m) = (self.days[weekday % 7], self.months[(month as usize).clamp(1, 12) - 1]);
@@ -61,6 +73,8 @@ const EN: Texts = Texts {
     forecast_waiting: "Waiting for the forecast…",
     precip_total: "Precipitation in the next {h} h: {mm} mm",
     no_precip: "No precipitation in the next {h} h",
+    from: "from {t}",
+    until: "until {t}",
     unavailable: "unavailable",
     tap_again: "tap again to confirm",
     exit_confirm: "tap again to exit",
@@ -117,6 +131,8 @@ const FR: Texts = Texts {
     forecast_waiting: "Prévisions en attente…",
     precip_total: "Précipitations sur {h} h : {mm} mm",
     no_precip: "Pas de précipitations sur {h} h",
+    from: "dès {t}",
+    until: "jusqu'à {t}",
     unavailable: "indisponible",
     tap_again: "toucher encore pour confirmer",
     exit_confirm: "toucher encore pour quitter",
@@ -187,6 +203,8 @@ const LT: Texts = Texts {
     forecast_waiting: "Laukiama orų prognozės…",
     precip_total: "Krituliai per {h} val.: {mm} mm",
     no_precip: "Per {h} val. kritulių nenumatoma",
+    from: "nuo {t}",
+    until: "iki {t}",
     unavailable: "nepasiekiamas",
     tap_again: "palieskite dar kartą",
     exit_confirm: "palieskite dar kartą, kad išeitumėte",

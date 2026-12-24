@@ -70,8 +70,10 @@ Everything is described in `tiles.json`: start from [`tiles.example.json`](apps/
 - **icons** from Home Assistant (the entity's own, or the usual one for its type and state, such as the battery level), or
   chosen per tile from [`icons.txt`](apps/tiles/icons/icons.txt);
 - **controls** for lights, switches, climate, scripts, scenes, locks and vacuums, with an optional second tap to confirm;
-- **forecast pages** (next hours, next days) from a `weather` entity, and **pictures** (8-bit PGM files, copied next to
-  `tiles.json` on the Kindle);
+- **forecast pages** (next hours, next days) from a `weather` entity, with weather warnings above them (`warnings`: a
+  binary sensor that lists them in its `alerts` attribute, as
+  [Meteo.lt by Brunas](https://github.com/Brunas/meteo_lt_by_brunas) does);
+- **pictures** (8-bit PGM files, copied next to `tiles.json` on the Kindle);
 - **front light** that goes off after a while and stays off during night hours;
 - **night rest** (`night_rest`): during those hours, to save the battery, only the clock goes on; the tiles stay as they
   are, with a "Zzz" in the header, until the panel is touched;

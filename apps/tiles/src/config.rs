@@ -78,6 +78,9 @@ pub struct Page {
     pub tiles: Vec<Tile>,
     /// `weather.*` entity: the page shows its forecast (next hours, then next days) instead of tiles.
     pub forecast: Option<String>,
+    /// Weather warnings above the forecast: a `binary_sensor.*` that is on while there are some and lists them in its
+    /// `alerts` attribute (`headline`, `description`, `severity`, `start`, `end`), as the Meteo.lt integration does.
+    pub warnings: Option<String>,
     /// Hours of the hourly forecast (default 24).
     pub hours: Option<usize>,
     /// Days of the daily forecast (default 7).
@@ -400,7 +403,7 @@ impl Config {
     }
 
     fn entities_of(&self, pages: &[Page]) -> Vec<String> {
-        let mut v: Vec<String> = pages.iter().filter_map(|p| p.forecast.clone()).collect();
+        let mut v: Vec<String> = pages.iter().flat_map(|p| [&p.forecast, &p.warnings]).flatten().cloned().collect();
         for e in [&self.local_time_sensor, &self.utc_offset_sensor, &self.weather, &self.outside_temperature, &self.feels_like] {
             v.extend(e.iter().cloned());
         }
@@ -465,14 +468,14 @@ mod tests {
         let c = Config::parse(
             r#"{"weather": "weather.home", "pages": [
                 {"title": "A", "tiles": [{"name": "a", "entity": "sensor.a", "detail": "{sensor.b}"}]},
-                {"title": "B", "tiles": [{"name": "c", "entity": "sensor.c"}]}, {"title": "F", "forecast": "weather.other"}]}"#,
+                {"title": "B", "tiles": [{"name": "c", "entity": "sensor.c"}]}, {"title": "F", "forecast": "weather.other", "warnings": "binary_sensor.w"}]}"#,
         )
         .unwrap();
         assert_eq!(c.page_entities(0), ["sensor.a", "sensor.b", "weather.home"]);
         assert_eq!(c.page_entities(1), ["sensor.c", "weather.home"]);
-        assert_eq!(c.page_entities(2), ["weather.home", "weather.other"]);
+        assert_eq!(c.page_entities(2), ["binary_sensor.w", "weather.home", "weather.other"]);
         assert_eq!(c.page_entities(9), ["weather.home"]);
-        assert_eq!(c.entities(), ["sensor.a", "sensor.b", "sensor.c", "weather.home", "weather.other"]);
+        assert_eq!(c.entities(), ["binary_sensor.w", "sensor.a", "sensor.b", "sensor.c", "weather.home", "weather.other"]);
     }
 
     #[test]

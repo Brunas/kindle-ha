@@ -181,7 +181,9 @@ pub fn icon(c: &mut Canvas, cx: f32, cy: f32, r: f32, condition: &str) {
 /// Draws the forecast of `page` in `area`.
 pub fn draw(c: &mut Canvas, f: &mut Fonts, s: &State, page: &Page, area: Rect) {
     let Some(entity) = page.forecast.as_deref() else { return };
-    let (x, y, w, h) = area;
+    // Taken before the warnings: they cost the temperature curve its height, not the days
+    let days_h = (area.3 * 40 / 100).min(230);
+    let (x, y, w, h) = page.warnings.as_deref().map(|e| crate::warnings::draw(c, f, s, e, area)).unwrap_or(area);
     let get = |kind: &str| s.forecasts.get(&(entity.to_string(), kind.to_string()));
     let (now, offset) = (epoch(), s.offset);
     let hours = get("hourly").map(|p| next_hours(p, now, offset, page.hours.unwrap_or(DEFAULT_HOURS))).unwrap_or_default();
@@ -196,7 +198,7 @@ pub fn draw(c: &mut Canvas, f: &mut Fonts, s: &State, page: &Page, area: Rect) {
         y
     } else {
         // The daily row needs about 210 px: a tall (portrait) page gives the rest to the hourly part
-        y + h - (h * 40 / 100).min(230)
+        y + h - days_h
     };
     if !hours.is_empty() {
         hourly(c, f, s, &hours, (x, y, w, split - y));

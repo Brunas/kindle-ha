@@ -94,6 +94,7 @@
     {
       "title": "Weather",
       "forecast": "weather.home",
+      "warnings": "binary_sensor.weather_alerts",
       "hours": 12,
       "days": 5
     }
