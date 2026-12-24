@@ -16,7 +16,7 @@ ui/                    crate kindle-ui, shared by every app
   src/ha.rs            Home Assistant WebSocket client: auth, subscribe_entities, call_service, ping, reconnect
   src/i18n.rs          on-screen language (en, fr) and {placeholder} filling
   fonts/               IBM Plex Sans (OFL)
-apps/home/             wall panel, Paperwhite 2 landscape (also runs downscaled on a Kindle Touch)
+apps/home/             wall panel, Paperwhite 2 landscape or portrait (`orientation`; also downscaled on a Kindle Touch)
   home.example.json    what the panel shows: rooms, scenes, lock… (config.rs documents every field)
 apps/music/            music remote (Kindle Touch): Music Assistant albums here or on speakers, offline albums
   device/              before.sh / after.sh / mixer.sh, run around the app on the Kindle
@@ -55,7 +55,7 @@ docker run --rm -v "$PWD":/src -w /src rust:1-alpine sh -c 'apk add -q musl-dev 
 - **Nothing house-specific in code.** Entity IDs and labels of a home go in settings files on the device
   (`home.json`, `outputs`, `speakers`, `albums/list`…), never in `.rs` files. Examples in the repo are fictional.
 - **Sizes**: design at Paperwhite 2 size (212 dpi) and pass every size through `screen.u()` / `uf()`, so a button
-  stays about 1 cm on every device. `apps/home` is the exception: fixed 1024 × 758 layout, downscaled by `display`.
+  stays about 1 cm on every device. `apps/home` is the exception: fixed 1024 × 758 layout (758 × 1024 in portrait), downscaled by `display`.
 - **Settings**: `kindle_ui::screen::setting(ENV_VAR, dir, file)` reads an env var or a file; `app_dir(default)` gives
   the app folder (`APP_DIR`, set by the launchers).
 - **Show the human a mockup before building for the device.** Every app has a `MOCKUP=/path.png` mode (or
