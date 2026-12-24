@@ -780,15 +780,12 @@ fn alert(c: &mut Canvas, f: &mut Fonts, s: &State) {
     c.frame(width() / 2 - 60, 120, 120, 200, 6, WHITE);
     c.disc((width() / 2 + 33) as f32, 222.0, 8.0, WHITE);
     c.text_center(f, Weight::SemiBold, 56.0, width() / 2, 420, t.patio_open, WHITE);
-    c.text_center(
-        f,
-        Weight::Regular,
-        28.0,
-        width() / 2,
-        476,
-        &fill(t.alert_detail, &[("heating", &heating), ("m", &minutes.to_string())]),
-        GRAY_LIGHT,
-    );
+    // With several rooms the line can be too long, above all in portrait: smaller first, then shortened
+    let detail = fill(t.alert_detail, &[("heating", &heating), ("m", &minutes.to_string())]);
+    let room = right() - MARGIN;
+    let size = [28.0, 24.0, 20.0].into_iter().find(|z| f.width(Weight::Regular, *z, &detail) <= room).unwrap_or(20.0);
+    let detail = f.fit(Weight::Regular, size, &detail, room);
+    c.text_center(f, Weight::Regular, size, width() / 2, 476, &detail, GRAY_LIGHT);
     c.text_center(f, Weight::Regular, 24.0, width() / 2, 560, t.alert_close, WHITE);
     let (time, _) = s.clock();
     c.text_right(f, Weight::Light, 40.0, right(), 70, &time, GRAY_LIGHT);
