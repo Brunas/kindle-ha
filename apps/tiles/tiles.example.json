@@ -17,6 +17,7 @@
   },
   "night_rest": true,
   "wifi_power_save_on_battery_only": true,
+  "restart_wifi": true,
   "stop_3g": true,
   "states": { "complete": "Done", "unavailable": "n/a" },
   "pages": [

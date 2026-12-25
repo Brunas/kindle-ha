@@ -25,7 +25,7 @@ apps/tiles/            generic tile panel, Paperwhite landscape or portrait (`or
                        with an `mqtt` file, reports the Kindle battery to HA (report.rs, MQTT discovery);
                        forecast pages (forecast.rs) with weather warnings (warnings.rs), front light timeout and night hours (light.rs), rest at night to save
                        the battery (night.rs, `ha.pause()` / `snapshot()` / `resume()`), Wi-Fi
-                       icon and power saving only on battery (wifi.rs), X button in the header (leaves the panel),
+                       icon, power saving only on battery and restart at the start and end of the night and after unplugging (wifi.rs), X button in the header (leaves the panel),
                        automatic scrolling through the pages and return to the first one (scroll.rs), warnings on a tile
                        (`alerts`), lowest of several sensors (`lowest_of`), climate entities as toggles, tile icons
                        (icons.rs: `icon` / `icons` of the tile, else the one HA has for the entity)
@@ -138,6 +138,12 @@ docker run --rm -v "$PWD":/src -w /src rust:1-alpine sh -c 'apk add -q musl-dev 
 - **Paperwhite 1 Wi-Fi power saving ignores ARP requests**: SSH from a computer fails ("Host is down") until the
   Kindle has talked to it (on battery, retry several times or use USB). `"wifi_power_save_on_battery_only": true` in
   `tiles.json` turns it off on external power.
+- **Paperwhite 1 Wi-Fi can draw too much while "Power Management:on"** (Atheros AR6003, driver `ar6003`): the driver only repeats
+  the last request, it does not ask the chip. Measured on battery, light off, `battery_current` in
+  `/sys/devices/system/yoshi_battery/yoshi_battery0/`: 34 mA, then 21 mA after Wi-Fi off and on (`lipc-set-prop com.lab126.cmd
+  wirelessEnable 0`, a minute later `1`: the driver is unloaded and the firmware loaded again). Restarting the app does
+  not help. It came back after a charge; what triggers it is not known (not a minute of power saving off). `"restart_wifi": true` in `tiles.json`.
+  The Kindle may remember a Wi-Fi left off through a reboot (`WirelessOff` in `wifid.conf`): always switch it back on.
 - **Charge-only micro-USB cables** exist. A Kindle dead for years: charge it a while, then hold power 40 s.
 
 ## 6. Bring-up for a new home

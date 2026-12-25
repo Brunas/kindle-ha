@@ -77,6 +77,8 @@ Everything is described in `tiles.json`: start from [`tiles.example.json`](apps/
 - **front light** that goes off after a while and stays off during night hours;
 - **night rest** (`night_rest`): during those hours, to save the battery, only the clock goes on; the tiles stay as they
   are, with a "Zzz" in the header, until the panel is touched;
+- **Wi-Fi restart** (`restart_wifi`) when the night starts, when it ends and after unplugging: the Wi-Fi chip of a Paperwhite 1 can
+  get stuck in a state that empties the battery faster;
 - an **X button** (two taps) that brings the Kindle UI back.
 
 <p>

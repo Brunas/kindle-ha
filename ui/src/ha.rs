@@ -112,6 +112,14 @@ impl Ha {
         }
     }
 
+    /// Closes the connection; the reader thread opens a new one, and says so (`Message::Connected`). For when the
+    /// network goes away on purpose: a dead connection is otherwise noticed only after `patience`.
+    pub fn reconnect(&self) {
+        if let Some(f) = self.stream.lock().unwrap().take() {
+            let _ = f.shutdown(Shutdown::Both);
+        }
+    }
+
     /// `subscribe_entities` starts with the current states: a subscription closed at once is a read of just these
     /// entities (`get_states` would send all of HA's).
     fn read_once(&self, entities: &[String]) -> io::Result<()> {
@@ -362,10 +370,8 @@ pub fn connect_with_forecasts(
         let silence = now().saturating_sub(l.load(Ordering::SeqCst));
         let (ping_after, give_up_after) = h.patience();
         if silence > give_up_after {
-            // Nothing received (not even pongs): close to force a reconnection
-            if let Some(f) = h.stream.lock().unwrap().take() {
-                let _ = f.shutdown(Shutdown::Both);
-            }
+            // Nothing received (not even pongs)
+            h.reconnect();
         } else if silence >= ping_after {
             let _ = h.send(json!({"type": "ping"}));
         }
@@ -496,5 +502,12 @@ mod tests {
         ha.resume();
         ha.service("light", "turn_on", "light.a");
         assert_eq!(receive(&mut f)["type"], "call_service");
+
+        ha.reconnect();
+        assert!(matches!(rx.recv().unwrap(), Message::Connected(true)));
+        assert!(matches!(rx.recv().unwrap(), Message::Connected(false)));
+        let mut f = accept(&server);
+        assert_eq!(receive(&mut f)["entity_ids"], json!(["sensor.a", "sensor.b"]));
+        assert_eq!(receive(&mut f)["type"], "weather/subscribe_forecast");
     }
 }

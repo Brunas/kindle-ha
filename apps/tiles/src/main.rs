@@ -44,7 +44,7 @@ use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-pub const BUILD: u32 = 20;
+pub const BUILD: u32 = 22;
 const DEFAULT_DIR: &str = "/mnt/us/hadash";
 /// Written on a deliberate exit (X button, or 3 s press): the Paperwhite scripts do not restart the app until the next boot.
 const PAUSE_FILE: &str = "/tmp/kindle-ha-pause";
@@ -66,6 +66,8 @@ enum Event {
     Ha(ha::Message),
     Touch(input::Touch),
     Power,
+    /// The Wi-Fi restart is over.
+    Wifi,
 }
 
 fn lipc(prop: &str, value: Option<&str>) -> String {
@@ -189,20 +191,21 @@ fn set_light(level: u32) {
 }
 
 /// Leaves the light at its day level and Wi-Fi power saving on for the Kindle UI, then exits.
-fn exit(light: &Option<light::FrontLight>, power_save: &Option<wifi::PowerSave>) -> ! {
+fn exit(light: &Option<light::FrontLight>, power_save: bool) -> ! {
     if let Some(l) = light {
         lipc("flIntensity", Some(&l.day_level.to_string()));
     }
-    if power_save.is_some() {
+    if power_save {
         wifi::set(true);
     }
+    wifi::restore();
     wan::restore();
     std::process::exit(0);
 }
 
 /// Leaves the panel for the Kindle UI, which stays until the next boot or until the dashboard is started again
 /// from the Kindle (`documents/hadash-start.sh` removes the pause file).
-fn leave(light: &Option<light::FrontLight>, power_save: &Option<wifi::PowerSave>) -> ! {
+fn leave(light: &Option<light::FrontLight>, power_save: bool) -> ! {
     let _ = std::fs::write(PAUSE_FILE, "");
     exit(light, power_save)
 }
@@ -242,6 +245,7 @@ fn main() {
     std::thread::spawn(move || rx_ha.into_iter().for_each(|m| drop(t1.send(Event::Ha(m)))));
     let t2 = tx.clone();
     std::thread::spawn(move || rx_power.into_iter().for_each(|_| drop(t2.send(Event::Power))));
+    let tx_wifi = tx.clone();
     std::thread::spawn(move || rx_touch.into_iter().for_each(|m| drop(tx.send(Event::Touch(m)))));
 
     let mut fonts = Fonts::load();
@@ -266,9 +270,10 @@ fn main() {
         .unwrap_or_default();
     s.battery = battery();
     s.wifi = wifi::read();
-    let power_save = s.cfg.wifi_power_save_on_battery_only.then(wifi::PowerSave::new);
-    if let Some(p) = &power_save {
-        p.update();
+    let charger = wifi::Charger::new();
+    let power_save = s.cfg.wifi_power_save_on_battery_only;
+    if power_save {
+        wifi::set(!charger.connected());
     }
     if s.cfg.stop_3g {
         wan::stop();
@@ -288,6 +293,10 @@ fn main() {
     let mut down_at: Option<(i32, i32)> = None;
     let shown: Vec<HashSet<String>> = (0..s.cfg.pages.len()).map(|p| s.cfg.page_entities(p).into_iter().collect()).collect();
     let saver = night::Night::new(s.cfg.night_rest, s.cfg.night_refresh_minutes, s.cfg.home_after_seconds);
+    let mut restarts = s.cfg.restart_wifi.then(wifi::Restarts::new);
+    if let Some(r) = restarts.as_mut() {
+        r.power(charger.connected());
+    }
     let mut was_night = false;
     // Resting: when to draw what the last snapshot brought
     let mut draw_at: Option<Instant> = None;
@@ -306,8 +315,20 @@ fn main() {
             flash_next = true;
         }
         was_night = night;
+        // With the night rest, the panel goes to rest first: a closed connection then stays quiet
+        if s.resting || !(night && saver.saves()) {
+            if let Some(r) = restarts.as_mut().filter(|_| !preview_rest) {
+                if r.due(night, last_touch.elapsed()) {
+                    ha.reconnect();
+                    let tx = tx_wifi.clone();
+                    wifi::restart(move || drop(tx.send(Event::Wifi)));
+                }
+            }
+        }
+        // The night is over, but not yet the Wi-Fi restart: the tiles are still those of the evening
+        let held = s.resting && !night && restarts.as_ref().is_some_and(|r| r.running()) && saver.rests(true, last_touch.elapsed());
         // Not on a page about to be left: its tiles would be the ones that stay
-        let rests = preview_rest || saver.rests(night, last_touch.elapsed()) && scroll.next(s.page, now, night).is_none();
+        let rests = preview_rest || held || saver.rests(night, last_touch.elapsed()) && scroll.next(s.page, now, night).is_none();
         if rests != s.resting {
             s.resting = rests;
             eprintln!("tiles: {}", if rests { "resting for the night" } else { "live again" });
@@ -321,6 +342,7 @@ fn main() {
                 urgent = true;
             } else {
                 ha.resume();
+                flash_next |= !night;
                 // What the rest left behind is caught up at once: checks now, one redraw when HA's states are in
                 tick = -1;
                 draw_at = Some(now + SNAPSHOT_WAIT);
@@ -354,7 +376,7 @@ fn main() {
         if fast_until.map(|u| u > now).unwrap_or(false) {
             wait = wait.min(Duration::from_millis(250));
         }
-        if let Some((_, left)) = scroll.next(s.page, now, night) {
+        if let Some((_, left)) = scroll.next(s.page, now, night || held) {
             wait = wait.min(left + Duration::from_millis(50));
         }
         if let Some(l) = light.as_mut() {
@@ -372,7 +394,7 @@ fn main() {
                     flash_next = true;
                 }
                 if !c && s.connected {
-                    s.disconnected_at = Some(epoch());
+                    s.disconnected_at = Some(if s.resting && s.states_at > 0 { s.states_at } else { epoch() });
                 }
                 s.connected = c;
                 redraw = true;
@@ -418,7 +440,7 @@ fn main() {
                 }
                 if tc.duration_ms >= 3000 {
                     eprintln!("tiles: exit requested (paused until the next boot)");
-                    leave(&light, &power_save);
+                    leave(&light, power_save);
                 }
                 let was = s.pressed.take();
                 let swiped = down_at.take().and_then(|from| swipe(&s, from, tc.x, tc.y));
@@ -445,7 +467,7 @@ fn main() {
                     (Some(Target::Exit), Some(Target::Exit)) => {
                         if s.is_exit_armed() {
                             eprintln!("tiles: exit button confirmed (paused until the next boot)");
-                            leave(&light, &power_save);
+                            leave(&light, power_save);
                         }
                         s.exit_armed = Some(Instant::now());
                         true
@@ -462,11 +484,21 @@ fn main() {
                     fast_until = Some(Instant::now() + Duration::from_secs(2));
                 }
             }
+            Ok(Event::Wifi) => {
+                if let Some(r) = restarts.as_mut() {
+                    r.done();
+                }
+                s.wifi = wifi::read();
+                if power_save {
+                    wifi::set(!charger.connected());
+                }
+                redraw = true;
+            }
             Ok(Event::Power) => {
                 // Power button: the app exits; app.sh gives the Kindle back its UI and real sleep
                 eprintln!("tiles: button → exit");
                 let _ = std::fs::write(SLEEP_FILE, "");
-                exit(&light, &power_save);
+                exit(&light, power_save);
             }
             Err(RecvTimeoutError::Timeout) => {
                 if s.armed.map(|(_, w)| w.elapsed() >= state::CONFIRM).unwrap_or(false) {
@@ -486,7 +518,7 @@ fn main() {
                 }
                 let in_use = s.pressed.is_some() || s.armed.is_some() || s.exit_armed.is_some();
                 let now = Instant::now();
-                if let Some((p, _)) = scroll.next(s.page, now, night).filter(|(_, left)| left.is_zero() && !in_use) {
+                if let Some((p, _)) = scroll.next(s.page, now, night || held).filter(|(_, left)| left.is_zero() && !in_use) {
                     eprintln!("tiles: page {} (automatic)", p + 1);
                     go_to(&mut s, p);
                     scroll.scrolled(now);
@@ -505,14 +537,18 @@ fn main() {
                     }
                     if Path::new(&format!("{}/restart", dir)).exists() {
                         eprintln!("tiles: restart requested");
-                        exit(&light, &power_save);
+                        exit(&light, power_save);
                     }
                     if saver.checks(s.resting, last_check.elapsed()) {
                         last_check = Instant::now();
                         s.battery = battery();
                         s.wifi = wifi::read();
-                        if let Some(p) = &power_save {
-                            p.update();
+                        let connected = charger.connected();
+                        if power_save {
+                            wifi::set(!connected);
+                        }
+                        if let Some(r) = restarts.as_mut() {
+                            r.power(connected);
                         }
                         if let Some(r) = report.as_mut() {
                             r.battery(s.battery);

@@ -55,6 +55,10 @@ pub struct Config {
     /// Wi-Fi power saving only on battery: off while on external power, so other devices (SSH) reach the Kindle at
     /// once; its Wi-Fi chip ignores ARP requests while saving power (default false: the Kindle decides).
     pub wifi_power_save_on_battery_only: bool,
+    /// Switches the Wi-Fi off and on when the night (`light.night`) starts, when it ends and after the Kindle is unplugged,
+    /// a minute after the last touch; the panel is without Home Assistant for about a minute and a half. The Wi-Fi chip of a Paperwhite 1 can
+    /// get stuck in a state that empties the battery faster; this frees it (default false).
+    pub restart_wifi: bool,
     /// Stops the Kindle's 3G modem daemon (`wand`) while the panel runs and starts it again when the panel leaves
     /// (default false). Saves about 7 mA of the ~37 mA a Paperwhite 1 draws on battery. Ignored when the Kindle has
     /// no such daemon.
@@ -461,6 +465,12 @@ mod tests {
     fn stop_3g_defaults_to_off() {
         assert!(!Config::parse(r#"{"pages": []}"#).unwrap().stop_3g);
         assert!(Config::parse(r#"{"stop_3g": true, "pages": []}"#).unwrap().stop_3g);
+    }
+
+    #[test]
+    fn restart_wifi_defaults_to_off() {
+        assert!(!Config::parse(r#"{"pages": []}"#).unwrap().restart_wifi);
+        assert!(Config::parse(r#"{"restart_wifi": true, "pages": []}"#).unwrap().restart_wifi);
     }
 
     #[test]
